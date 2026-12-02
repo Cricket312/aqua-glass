@@ -405,6 +405,20 @@ impl Default for PerfCfg {
     }
 }
 
+/// Tidepool integration (Settings › Audio › Tidepool). The connection itself is
+/// the "tidepool" feature (off by default).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct TidepoolCfg {
+    /// Play into the Aqua Glass cable (and move Spotify Soloist there).
+    pub route_audio: bool,
+    /// Apply the EQ, bass boost, pre-amp and balance in Tidepool's Aqua Glass
+    /// channel instead of Aqua Glass (then they reach Spotify Soloist too).
+    pub process_dsp: bool,
+    /// The output device to go back to when Aqua Glass stops playing into the cable.
+    pub previous_device: String,
+}
+
 /// Essential Mode (Settings › Performance › Essential Mode). Being *in* Essential
 /// Mode is runtime state only — it never changes these or any other saved settings.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -475,6 +489,7 @@ pub struct Config {
     pub sync: SyncCfg,
     pub perf: PerfCfg,
     pub essential: EssentialCfg,
+    pub tidepool: TidepoolCfg,
     pub radio: RadioCfg,
     pub shortcuts: BTreeMap<String, String>,
 }
@@ -502,6 +517,7 @@ impl Default for Config {
             radio: RadioCfg::default(),
             shortcuts: crate::shortcuts::default_bindings(),
             essential: EssentialCfg::default(),
+            tidepool: TidepoolCfg::default(),
         };
         c.fill_missing_features();
         c

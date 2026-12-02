@@ -253,6 +253,8 @@ pub static FEATURES: &[FeatureDef] = &[
         "10-band graphic equalizer applied to all providers that play through Aqua Glass.", "eq equalizer bands"),
     f!("bass_boost", "Bass Boost", Audio, Low, (0.0, 0.2), [], false, [false, false, false, false],
         "Low-shelf boost below ~120 Hz.", "bass"),
+    f!("tidepool", "Tidepool Integration", Audio, Low, (0.1, 0.5), [], false, [false, false, false, false],
+        "Connect to the Tidepool mixer (if it's running): Aqua Glass gets its own channel there, with its level, mute and optionally its EQ applied in Tidepool — Spotify Soloist included. Two small background threads; nothing runs while it's off.", "tidepool mixer channel routing cable"),
     f!("normalization", "Volume Normalization / ReplayGain", Audio, Low, (0.0, 0.5), [], false, [false, true, true, true],
         "Spotify: loudness normalisation from Spotify's track gain data. Local files: ReplayGain tags.", "loudness replaygain"),
     f!("fades", "Fade In / Fade Out", Audio, Low, (0.0, 0.1), [], false, [false, true, true, true],

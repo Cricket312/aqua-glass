@@ -7,6 +7,7 @@ mod jobs;
 mod pages;
 mod portrait;
 mod shell;
+mod tidepool_ui;
 mod settings;
 mod transfer_ui;
 mod viewports;
@@ -149,6 +150,8 @@ pub struct AquaApp {
     pub portrait: bool,
     /// Essential Mode is on (with what to restore when it's turned off).
     pub essential: Option<essential::Saved>,
+    /// Tidepool connection and channel (runtime only).
+    pub tp: tidepool_ui::TidepoolState,
     /// Last keyboard/mouse input in the main window (Essential Mode's idle timer).
     pub last_input: Instant,
     pub filter: Filter,
@@ -284,6 +287,7 @@ impl AquaApp {
             soloist_sig: None,
             portrait: false,
             essential: None,
+            tp: Default::default(),
             last_input: Instant::now(),
             filter: Filter::All,
             engine,
@@ -944,8 +948,9 @@ impl AquaApp {
             preamp_db: c.audio.preamp_db,
             balance: c.audio.balance,
         };
-        // published lock-free to the output callback; a no-op when nothing changed
-        self.out.s.dsp.set(dsp);
+        // published lock-free to the output callback; a no-op when nothing changed.
+        // When Tidepool's Aqua Glass channel processes them, stay flat here.
+        self.out.s.dsp.set(if self.tidepool_dsp_active() { crate::audio::dsp::DspParams::default() } else { dsp });
         if changed(&|c: &Config| c.audio.buffer_ms.to_string()) {
             self.out.set_buffer_ms(c.audio.buffer_ms);
         }
@@ -1607,6 +1612,7 @@ impl eframe::App for AquaApp {
         }
         self.apply_config(ctx);
         self.perf_tick();
+        self.tidepool_tick(ctx);
         if !self.essential_active() {
             // suspended in Essential Mode: no lyrics requests, no library auto-sync
             self.lyrics_tick();

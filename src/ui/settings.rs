@@ -723,8 +723,10 @@ const EQ_PRESETS: &[(&str, [f32; 10])] = &[
 
 /// EQ/bass/balance/preamp only reach audio that Aqua Glass itself outputs.
 pub fn soloist_audio_note(app: &AquaApp, ui: &mut Ui) {
-    if app.cfg.services.spotify_enabled && app.cfg.services.spotify_backend == crate::config::SpotifyBackend::Soloist {
-        widgets::warn(ui, "Spotify songs play through Spotify Soloist, which sends its audio straight to Windows — Aqua Glass' EQ, bass boost, balance and pre-amp can't change them. They apply to local files (and to Spotify with the librespot backend).");
+    if app.tidepool_dsp_active() {
+        widgets::ok(ui, "EQ, bass boost, pre-amp and balance are applied in Tidepool's Aqua Glass channel — to everything Aqua Glass plays, Spotify Soloist included.");
+    } else if app.cfg.services.spotify_enabled && app.cfg.services.spotify_backend == crate::config::SpotifyBackend::Soloist {
+        widgets::warn(ui, "Spotify songs play through Spotify Soloist, which sends its audio straight to Windows — Aqua Glass' EQ, bass boost, balance and pre-amp can't change them. They apply to local files (and to Spotify with the librespot backend). With Tidepool (below) they can apply to Spotify too.");
     }
 }
 
@@ -814,6 +816,7 @@ fn audio(app: &mut AquaApp, ui: &mut Ui) {
     if d {
         app.mark_dirty();
     }
+    super::tidepool_ui::settings(app, ui);
     widgets::section(ui, "Optional audio processing");
     toggles(app, ui, Category::Audio);
     widgets::section(ui, "Provider support");

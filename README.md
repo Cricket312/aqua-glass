@@ -327,6 +327,40 @@ from about 600 px wide everything sits in one row.
   album covers). The rest of Aqua Glass's ≈45 MB is fixed
   cost: renderer, fonts and audio. See [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
+### Tidepool (your audio mixer)
+
+If you use [Tidepool](https://github.com/Cricket312/tidepool), Aqua Glass can have its own
+channel in your mix. Turn on Settings › Audio › **Tidepool** (off by default; Aqua Glass
+then connects whenever Tidepool is running) and click **Set up the Aqua Glass channel**.
+
+Setup adds, in your Tidepool mix:
+* a virtual cable called **Aqua Glass** (Windows: "Speakers (Aqua Glass)");
+* a strip called **Aqua Glass** that hears the cable, routed to your main output bus.
+
+Your other strips, buses and cables aren't touched, and running setup again reuses what's
+there. Aqua Glass then plays into the cable, and **Spotify Soloist is moved there too**
+(through Tidepool's per-app device setting, which Tidepool asks you to allow once). So
+everything Aqua Glass plays arrives on that one channel, and you can route, record or add
+effects to it in Tidepool like any other strip.
+
+From Aqua Glass you can also:
+* set the channel's level and mute;
+* switch on **Apply the EQ, bass boost, pre-amp and balance in Tidepool**.
+
+With that switch on, the Equalizer page drives the channel's graphic EQ (the same 10
+bands), a 120 Hz low shelf, its gain and balance. **This is how the EQ reaches Spotify
+songs played by Soloist.** Aqua Glass's own processing stays flat meanwhile, so nothing is
+applied twice. If Tidepool closes, Aqua Glass processes local files itself again.
+
+Turning "Play through the Aqua Glass channel" off puts Aqua Glass back on its previous
+output device and Soloist back on the Windows default. Nothing is deleted from your mix.
+
+**Requirements:**
+* Tidepool's virtual cables, which need usbip-win2. Without them Aqua Glass tells you why
+  it can't set up the channel.
+* Both apps running as the same Windows user. Tidepool only accepts local clients of that
+  user.
+
 ### Artist pages
 
 Click an artist anywhere — the player bar, Now Playing (both layouts), track rows in

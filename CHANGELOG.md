@@ -1,5 +1,52 @@
 # Changelog
 
+## 0.11.0 — 2026-12-02 (Tidepool integration)
+
+### Added
+- **Tidepool integration** (Settings › Audio › Tidepool; feature `tidepool`, off by
+  default, RAM: low). Aqua Glass is a client of Tidepool's local API: the named pipe
+  `\\.\pipe\tidepool-engine-<user>`, JSON lines, protocol 2.
+  - It reconnects by itself whenever Tidepool runs, and does nothing while the feature is
+    off.
+  - It uses overlapped pipe I/O, like Tidepool's own client.
+- **Set up the Aqua Glass channel:** an "Aqua Glass" virtual cable and an "Aqua Glass"
+  strip hearing it, routed to the first bus that plays to a device.
+  - One step at a time, each using the engine's answer.
+  - Existing ones are reused by name; nothing else in the mix is changed.
+  - Without usbip-win2 it explains why instead of trying.
+- **Play through the channel:** Aqua Glass switches its output to "Speakers (Aqua Glass)"
+  and reopens it when the cable reappears.
+  - Spotify Soloist is found through Tidepool's session list and moved there with
+    `set_app_device`. Tidepool asks the user to allow that.
+  - Turning it off restores the previous device and Soloist's default.
+- **Channel controls in Aqua Glass:** level (strip fader) and mute.
+- **EQ in Tidepool:** the EQ page's 10 bands drive the channel's graphic EQ (31.5 Hz…16 kHz,
+  one octave — the same bands).
+  - Bass boost becomes a 120 Hz low shelf on band 1 of the strip's parametric EQ.
+  - Pre-amp becomes strip gain, and balance becomes strip pan.
+  - Only changed values are sent.
+  - Aqua Glass's own DSP stays flat while Tidepool processes, and takes over again if
+    Tidepool goes away. **The EQ now reaches Spotify songs played by Soloist.**
+
+### Tests
+- `tests/tidepool_e2e.rs`: the client against a fake engine speaking the documented
+  protocol over TCP:
+  - setup commands and their order;
+  - idempotence (setup again reuses the cable and strip);
+  - the cable device found by name;
+  - EQ/shelf/gain/pan values on the strip;
+  - flattening;
+  - cables unavailable;
+  - permission prompts;
+  - offline reasons.
+- The app UI was also driven against a stand-in engine (`AQUA_TIDEPOOL_TCP`, a
+  development hook in non-Windows builds only): setup from the button, the output switch
+  and the EQ commands.
+
+### Not verified
+- Against the real Tidepool engine on Windows: neither Windows nor Tidepool can run in
+  this build environment.
+
 ## 0.10.2 — 2026-11-25 (search in portrait mode)
 
 ### Fixed

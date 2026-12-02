@@ -15,6 +15,7 @@ pub mod services;
 pub mod shortcuts;
 pub mod syncprep;
 pub mod theme;
+pub mod tidepool;
 pub mod transfer;
 pub mod util;
 pub mod artwork;
