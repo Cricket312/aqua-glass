@@ -406,7 +406,7 @@ pub struct LibraryState {
     /// Songs" stays provider-owned and is re-read from Spotify on each device.)
     pub favorites: LwwMap<TrackRef>,
     pub saved_albums: LwwMap<AlbumRef>,
-    /// Similarity Radio recommendations the user chose to keep.
+    /// Discovery Radio recommendations the user chose to keep.
     pub saved_recommendations: LwwMap<TrackRef>,
     /// Newest last, capped at [`HISTORY_CAP`].
     pub history: Vec<HistoryEntry>,

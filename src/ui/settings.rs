@@ -103,6 +103,7 @@ pub fn page(app: &mut AquaApp, ui: &mut Ui) {
                 Category::Themes => themes(app, ui),
                 Category::Backgrounds => backgrounds(app, ui),
                 Category::Playback => playback(app, ui),
+                Category::Discovery => discovery(app, ui),
                 Category::Audio => audio(app, ui),
                 Category::Lyrics => lyrics(app, ui),
                 Category::Visualizer => visualizer(app, ui),
@@ -220,6 +221,7 @@ fn category_keywords(c: Category) -> &'static [&'static str] {
     match c {
         Category::Performance => &["ram", "memory", "cpu", "fps", "cache", "preset", "target", "budget", "essential", "idle", "gaming", "minimal"],
         Category::Backgrounds => &["background", "wallpaper", "blur", "image", "dim"],
+        Category::Discovery => &["radio", "discovery", "recommendations", "similar", "listenbrainz", "musicbrainz", "last.fm", "lastfm", "strength", "skip", "learn"],
         Category::Audio => &["eq", "equalizer", "device", "output", "bass", "balance", "buffer", "volume"],
         Category::Services => &["spotify", "account", "login", "sign in", "local", "folder", "premium"],
         Category::Library => &["sync", "import", "playlist", "liked", "conflict"],
@@ -312,7 +314,7 @@ fn layout_section(app: &mut AquaApp, ui: &mut Ui) {
             app.enter_essential(&ctx, true);
         }
     });
-    widgets::note(ui, "Auto picks portrait when the window is narrower than 720 px or clearly taller than wide (vertical monitors). Portrait and Essential Mode use the same player, queue, Similarity Radio and music services — nothing runs twice. Essential Mode options are in Settings › Performance.");
+    widgets::note(ui, "Auto picks portrait when the window is narrower than 720 px or clearly taller than wide (vertical monitors). Portrait and Essential Mode use the same player, queue, Discovery Radio and music services — nothing runs twice. Essential Mode options are in Settings › Performance.");
 }
 
 fn appearance(app: &mut AquaApp, ui: &mut Ui) {
@@ -587,36 +589,55 @@ fn playback(app: &mut AquaApp, ui: &mut Ui) {
         app.mark_dirty();
     }
     toggles(app, ui, Category::Playback);
-    radio_settings(app, ui);
 }
 
-fn radio_settings(app: &mut AquaApp, ui: &mut Ui) {
+fn ago(unix: i64) -> String {
+    let d = (crate::util::now_unix() - unix).max(0);
+    match d {
+        0..=59 => "just now".into(),
+        60..=3599 => format!("{} min ago", d / 60),
+        3600..=86399 => format!("{} h ago", d / 3600),
+        _ => format!("{} days ago", d / 86400),
+    }
+}
+
+fn service_line(ui: &mut Ui, name: &str, s: &aqua_providers::brainz::ServiceStatus) {
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new(name).strong());
+        let recent_err = s.last_error.as_ref().filter(|(t, _)| s.last_ok.is_none_or(|ok| *t >= ok));
+        if let Some(c) = s.cooldown_left {
+            widgets::warn(ui, &format!("asked Aqua Glass to wait — resuming in {} s", c.as_secs().max(1)));
+        } else if let Some((t, e)) = recent_err {
+            widgets::warn(ui, &format!("last request failed {} ({e})", ago(*t)));
+        } else if let Some(t) = s.last_ok {
+            widgets::ok(ui, &format!("reachable · last answer {}", ago(t)));
+        } else {
+            ui.label(RichText::new("not used yet this session").color(ui.visuals().weak_text_color()));
+        }
+    });
+    if s.requests + s.cache_hits > 0 {
+        widgets::note(ui, &format!("{} requests ({} failed), {} answered from cache, {} rate-limit pauses", s.requests, s.failures, s.cache_hits, s.total_429));
+    }
+}
+
+fn discovery(app: &mut AquaApp, ui: &mut Ui) {
     ui.add_space(4.0);
-    ui.label(RichText::new("Similarity Radio").size(17.0).strong());
-    widgets::note(ui, "Play a single song from search and Aqua Glass keeps going with similar songs. Only songs that can actually be played (local library, or Spotify with Premium) are queued; songs you add yourself always play first.");
+    widgets::note(ui, "Play one song and Aqua Glass keeps going with recommendations. Similarity data comes from ListenBrainz and MusicBrainz — free, open, no account or key. Songs are only queued when they can actually be played (Spotify Premium or your local library), always after the songs you queued yourself; playback is never interrupted. Every change here applies immediately.");
     ui.add_space(6.0);
     toggle_card(app, ui, "Radio", &["similarity_radio", "radio_from_search", "radio_from_artist", "radio_from_album", "radio_endless"]);
     let mut d = false;
-    widgets::card(ui, Some("Discovery"), |ui| {
-        ui.horizontal_wrapped(|ui| {
-            ui.label("Discovery strength");
-            for st in crate::radio::Strength::ALL {
-                if ui.add(egui::Button::new(st.label()).selected(app.cfg.radio.strength == st).corner_radius(12)).on_hover_text(st.describe()).clicked() {
-                    app.cfg.radio.strength = st;
-                    d = true;
-                }
-            }
-        });
-        widgets::note(ui, app.cfg.radio.strength.describe());
+    widgets::card(ui, Some("Discovery Strength"), |ui| {
+        super::shell::strength_slider(app, ui);
+        widgets::note(ui, "0 % familiar · 25 % occasional discoveries · 50 % balanced · 75 % unfamiliar but similar artists · 100 % obscure and adjacent, still connected to the song you started from.");
         ui.add_space(6.0);
         let mut target = app.cfg.radio.target as u32;
         let mut thr = app.cfg.radio.threshold as u32;
-        slider_u(ui, "Target queue size", &mut target, 5..=50, &mut d);
+        slider_u(ui, "Queue length (recommendations kept ahead)", &mut target, 5..=50, &mut d);
         slider_u(ui, "Refill when fewer than", &mut thr, 1..=(target.saturating_sub(1)).max(1), &mut d);
         app.cfg.radio.target = target as usize;
         app.cfg.radio.threshold = thr as usize;
         ui.horizontal(|ui| {
-            ui.label("Preferred provider");
+            ui.label("Play recommendations from");
             egui::ComboBox::from_id_salt("radio_provider").selected_text(app.cfg.radio.provider.label()).show_ui(ui, |ui| {
                 for pv in [crate::radio::RadioProvider::Automatic, crate::radio::RadioProvider::Spotify, crate::radio::RadioProvider::Local] {
                     if ui.selectable_label(app.cfg.radio.provider == pv, pv.label()).clicked() {
@@ -628,10 +649,58 @@ fn radio_settings(app: &mut AquaApp, ui: &mut Ui) {
         });
         widgets::note(ui, "Automatic: your local library first, then Spotify when Premium playback is ready.");
     });
-    toggle_card(app, ui, "Rules", &["radio_prefer_unheard", "radio_avoid_recent", "radio_avoid_duplicates", "radio_repeat_artists", "radio_learn", "radio_stay_close"]);
-    widgets::card(ui, Some("Recommendation source"), |ui| {
+    toggle_card(app, ui, "Recommendation rules", &["radio_prefer_unheard", "radio_avoid_recent", "radio_repeat_artists", "radio_lesser_known", "radio_keep_genre", "radio_stay_close"]);
+    toggle_card(app, ui, "Personalization", &["radio_learn"]);
+    let st = app.radio_status();
+    widgets::card(ui, Some("Learned preferences & cache"), |ui| {
+        match &st {
+            Some(s) => widgets::note(ui, &format!("Learned from your listening: {} artists, {} songs (stored only on this PC, never synced or exported). Stored recommendations for {} starting songs.", s.learned.0, s.learned.1, s.cached_seeds)),
+            None => widgets::note(ui, "Turn Discovery Radio on to see what it has learned."),
+        }
+        let mut days = app.cfg.radio.cache_days;
+        slider_u(ui, "Keep recommendation data for (days)", &mut days, 1..=30, &mut d);
+        app.cfg.radio.cache_days = days;
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("Reset learned preferences").on_hover_text("Forget likes, skips and listening patterns learned by Discovery Radio").clicked() {
+                if app.radio.is_some() {
+                    app.radio_send(crate::radio::Msg::ResetLearned);
+                } else {
+                    crate::radio::taste::Taste::default().reset();
+                }
+                app.toast("Learned preferences reset.", false);
+            }
+            if ui.button("Clear history & recommendation cache").on_hover_text("Clears your local listening history (Recently Played, Prioritize Unheard, Avoid Recently Played) and all stored recommendations and service answers").clicked() {
+                app.history.lock().unwrap().clear();
+                if app.radio.is_some() {
+                    app.radio_send(crate::radio::Msg::ClearCaches);
+                } else {
+                    crate::radio::discovery::RecCache::default().clear();
+                    aqua_providers::brainz::shared().clear_cache();
+                }
+                app.toast("Listening history and recommendation cache cleared.", false);
+            }
+        });
+    });
+    widgets::card(ui, Some("Providers"), |ui| {
+        let bs = aqua_providers::brainz::shared().status();
+        service_line(ui, "ListenBrainz", &bs.listenbrainz);
+        service_line(ui, "MusicBrainz", &bs.musicbrainz);
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new("Spotify").strong());
+            let ready = app.state.spotify == crate::audio::engine::SpotifyStatus::Ready && app.spotify.is_signed_in();
+            if ready {
+                widgets::ok(ui, "recommendations are matched to Spotify and played there");
+            } else if app.spotify.is_signed_in() {
+                widgets::warn(ui, "signed in, but playback isn't ready (Premium needed) — only local files can be recommended");
+            } else {
+                widgets::warn(ui, "not signed in — only local files can be recommended");
+            }
+        });
+        widgets::note(ui, &format!("{} answers cached in memory. Requests are limited to one per second per service and identify Aqua Glass as “{}”. Only the starting song's title, artist and ISRC, and MusicBrainz IDs, are sent; nothing about you.", bs.cached_entries, aqua_providers::brainz::user_agent()));
+        ui.add_space(6.0);
+        ui.label(RichText::new("Last.fm (optional)").strong());
         if app.lastfm_key.is_empty() {
-            widgets::warn(ui, "No Last.fm API key: the radio falls back to songs by the same artist / from the same album. Add a key for real similarity recommendations.");
+            widgets::note(ui, "Not needed. With a free Last.fm API key, its similar tracks and artists are blended in as an extra source.");
         } else {
             widgets::ok(ui, if crate::security::persistent() { "Last.fm API key stored (Windows Credential Manager)." } else { "Last.fm API key set for this session (development build: not saved to disk)." });
         }
@@ -654,10 +723,10 @@ fn radio_settings(app: &mut AquaApp, ui: &mut Ui) {
                 app.lastfm_key.clear();
             }
         });
-        widgets::note(ui, "Free key: last.fm/api/account/create. Aqua Glass sends only the seed song's artist and title (and related artist names) to Last.fm; no account or scrobbling is involved.");
+        feature_row(app, ui, "radio_lastfm");
         ui.add_space(6.0);
         ui.label(RichText::new("Live self-test").strong());
-        widgets::note(ui, "Queries the real Last.fm API with your key, runs all four discovery modes and checks the results. The report is also saved to the data folder.");
+        widgets::note(ui, "Queries ListenBrainz and MusicBrainz for real with the song below, runs the recommendation pipeline at 0–100 % Discovery Strength and checks the results (no Spotify requests). The report is also saved to the data folder.");
         ui.horizontal(|ui| {
             if app.settings.selftest_artist.is_empty() {
                 let (a, t) = app.state.current.as_ref().map(|t| (t.artists.first().cloned().unwrap_or_default(), t.title.clone())).filter(|(a, _)| !a.is_empty()).unwrap_or(("Radiohead".into(), "Karma Police".into()));
@@ -666,20 +735,20 @@ fn radio_settings(app: &mut AquaApp, ui: &mut Ui) {
             }
             ui.add(egui::TextEdit::singleline(&mut app.settings.selftest_artist).hint_text("Artist").desired_width(150.0));
             ui.add(egui::TextEdit::singleline(&mut app.settings.selftest_title).hint_text("Title").desired_width(170.0));
-            let running = app.jobs.is_running("Last.fm self-test");
+            let running = app.jobs.is_running("Discovery Radio self-test");
             if running {
                 ui.spinner();
-            } else if ui.add_enabled(!app.lastfm_key.is_empty(), egui::Button::new("Run self-test")).clicked() {
-                let (key, a, t) = (app.lastfm_key.clone(), app.settings.selftest_artist.clone(), app.settings.selftest_title.clone());
+            } else if ui.button("Run self-test").clicked() {
+                let (a, t) = (app.settings.selftest_artist.clone(), app.settings.selftest_title.clone());
                 let lib = app.library.clone();
                 let out = app.settings.selftest_result.clone();
-                app.jobs.spawn("Last.fm self-test", move |h| {
+                app.jobs.spawn("Discovery Radio self-test", move |h| {
                     let local = lib.lock().unwrap().tracks(ProviderKind::Local, crate::library::LOCAL_ALL_ID).cloned().unwrap_or_default();
-                    let r = crate::radio::self_test(&key, &a, &t, &local);
+                    let r = crate::radio::self_test(&crate::radio::discovery::Live, &a, &t, &local);
                     let path = crate::util::data_dir().join(format!("radio-selftest-{}.txt", crate::util::now_unix()));
                     let _ = crate::util::atomic_write(&path, r.report.as_bytes());
-                    let summary = format!("Last.fm self-test: {} passed, {} failed — report saved to {}", r.passed, r.failed, path.display());
-                    let failed = !r.ok_or_empty();
+                    let summary = format!("Discovery Radio self-test: {} passed, {} failed — report saved to {}", r.passed, r.failed, path.display());
+                    let failed = !r.ok();
                     *out.lock().unwrap() = Some((r.report, path.clone()));
                     h.send(super::jobs::Msg::Toast(summary, failed));
                 });
@@ -705,10 +774,6 @@ fn radio_settings(app: &mut AquaApp, ui: &mut Ui) {
                     app.toast("Self-test report copied to the clipboard.", false);
                 }
             });
-        }
-        if ui.button("Clear listening history").on_hover_text("Used for Recently Played, Prefer Unheard and Avoid Recently Played; stored only on this PC").clicked() {
-            app.history.lock().unwrap().clear();
-            app.toast("Listening history cleared.", false);
         }
     });
     if d {
@@ -1037,7 +1102,7 @@ fn spotify_playback_settings(app: &mut AquaApp, ui: &mut Ui) -> bool {
         widgets::note(ui, "librespot is an unofficial open-source player built into Aqua Glass. Since late 2025 Spotify refuses its audio-decryption keys for many accounts (songs then skip without playing); if that happens, switch to Spotify Soloist. Spotify's terms restrict third-party clients — use at your own discretion.");
         return d;
     }
-    widgets::note(ui, "Spotify Soloist is Spotify's official headless player. It runs as a separate background program (no window) and plays the audio; Aqua Glass stays your only music interface and keeps its queue, Similarity Radio and controls. EQ, visualizer and normalization don't apply to Soloist's audio. Aqua Glass never bundles or redistributes Soloist.");
+    widgets::note(ui, "Spotify Soloist is Spotify's official headless player. It runs as a separate background program (no window) and plays the audio; Aqua Glass stays your only music interface and keeps its queue, Discovery Radio and controls. EQ, visualizer and normalization don't apply to Soloist's audio. Aqua Glass never bundles or redistributes Soloist.");
     egui::CollapsingHeader::new(RichText::new("Set up Spotify Soloist (one time, about 5 minutes)").strong())
         .default_open(app.cfg.services.soloist_path.trim().is_empty() || crate::security::get(crate::security::keys::SOLOIST_API_KEY).is_none())
         .show(ui, |ui| {
@@ -1360,7 +1425,7 @@ fn essential_settings(app: &mut AquaApp, ui: &mut Ui) -> bool {
     let mut d = false;
     ui.add_space(8.0);
     widgets::card(ui, Some("Essential Mode"), |ui| {
-    ui.label(RichText::new("A minimal window — song title, playback controls and volume — for gaming, working or long listening. Cover art, backgrounds, lyrics, visualizer and page data are released and the window only redraws when something changes. Playback, the queue, Similarity Radio, global hotkeys and media keys keep working.").color(ui.visuals().weak_text_color()));
+    ui.label(RichText::new("A minimal window — song title, playback controls and volume — for gaming, working or long listening. Cover art, backgrounds, lyrics, visualizer and page data are released and the window only redraws when something changes. Playback, the queue, Discovery Radio, global hotkeys and media keys keep working.").color(ui.visuals().weak_text_color()));
     ui.horizontal(|ui| {
         if ui.button("Enter Essential Mode").clicked() {
             let ctx = ui.ctx().clone();
@@ -1476,7 +1541,7 @@ fn performance(app: &mut AquaApp, ui: &mut Ui) {
             tasks.push("Spotify session".into());
         }
         if let Some(r) = app.radio_status() {
-            tasks.push(if r.active { "Similarity Radio (active)".into() } else { "Similarity Radio (idle)".into() });
+            tasks.push(if r.active { "Discovery Radio (active)".into() } else { "Discovery Radio (idle)".into() });
         }
         if app.ints.hotkeys.is_some() {
             tasks.push("global hotkeys".into());
@@ -1655,6 +1720,9 @@ fn privacy(app: &mut AquaApp, ui: &mut Ui) {
             ("Spotify access points (librespot)", "Premium audio streaming", "when playing Spotify tracks"),
             ("i.scdn.co", "album artwork", "when covers are shown"),
             ("lrclib.net", "lyrics lookup (title, artist, album, duration)", "“Lyrics” enabled"),
+            ("labs.api.listenbrainz.org, api.listenbrainz.org", "similar songs/artists, tags, popularity, Spotify IDs (MusicBrainz IDs only)", "while Discovery Radio runs"),
+            ("musicbrainz.org", "identify the starting song (title, artist, ISRC), artist relationships", "while Discovery Radio runs"),
+            ("ws.audioscrobbler.com", "Last.fm similar tracks/artists, artist info (artist, title)", "only with a Last.fm key saved"),
         ] {
             ui.label(host);
             ui.label(why);

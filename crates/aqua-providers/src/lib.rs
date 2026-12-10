@@ -9,8 +9,11 @@
 //!
 //! * `spotify` — Spotify Web API (library, search, playlists) + OAuth PKCE.
 //!   Audio playback is platform code (desktop: `audio::spotify`, librespot).
+//! * `brainz` — ListenBrainz + MusicBrainz (Discovery Radio; no account needed).
+//! * `lastfm` — optional Last.fm similarity / artist info (needs a free API key).
 //! * `lyrics` — LRCLIB.
 
+pub mod brainz;
 pub mod lastfm;
 pub mod lyrics;
 pub mod oauth;

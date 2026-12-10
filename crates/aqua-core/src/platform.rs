@@ -49,3 +49,21 @@ impl Platform {
         }
     }
 }
+
+/// Hand memory freed by the app back to the operating system where the allocator
+/// keeps it cached (entering Essential Mode, after a Discovery Radio fetch). glibc
+/// keeps freed heap pages — including a finished worker thread's arena — mapped
+/// until `malloc_trim`; the Windows heap decommits large free blocks by itself, so
+/// nothing is needed there.
+pub fn release_free_memory() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    {
+        extern "C" {
+            fn malloc_trim(pad: usize) -> i32;
+        }
+        // SAFETY: malloc_trim only returns free heap memory to the kernel.
+        unsafe {
+            malloc_trim(0);
+        }
+    }
+}

@@ -11,7 +11,7 @@
 //! * [`library`] — imported playlists / saved collections on disk.
 //! * [`queue`] — play queue logic (manual vs. radio entries, shuffle, repeat).
 //! * [`playback`] — the [`playback::PlaybackControl`] interface and player state.
-//! * [`prefs`] — portable Similarity Radio preferences.
+//! * [`prefs`] — portable Discovery Radio preferences.
 //! * [`sync`] — versioned, serialisable cross-device sync and handoff models
 //!   (data only: no networking is implemented).
 //! * [`secrets`], [`storage`], [`platform`] — hooks the platform layer fills in.

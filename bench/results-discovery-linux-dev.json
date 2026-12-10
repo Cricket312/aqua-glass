@@ -1,0 +1,235 @@
+{
+ "library": "28 local FLACs",
+ "first_song": "00.flac",
+ "settle_s": 15.0,
+ "sample_s": 15.0,
+ "runs": 3,
+ "results": [
+  {
+   "mode": "off",
+   "run": 0,
+   "private_ws_mb": 39.05,
+   "total_ws_mb": 123.6,
+   "private_bytes_mb": 159.25,
+   "threads": 17,
+   "cpu_pct_one_core": 9.66,
+   "radio_worker_cpu_pct": 0.0,
+   "radio_threads": []
+  },
+  {
+   "mode": "enabled_idle",
+   "run": 0,
+   "private_ws_mb": 39.64,
+   "total_ws_mb": 124.6,
+   "private_bytes_mb": 159.65,
+   "threads": 18,
+   "cpu_pct_one_core": 10.059,
+   "radio_worker_cpu_pct": 0.0,
+   "radio_threads": [
+    "discovery-radio"
+   ]
+  },
+  {
+   "mode": "active",
+   "run": 0,
+   "private_ws_mb": 41.51,
+   "total_ws_mb": 128.49,
+   "private_bytes_mb": 170.03,
+   "threads": 19,
+   "cpu_pct_one_core": 9.394,
+   "radio_worker_cpu_pct": 0.0,
+   "radio_threads": [
+    "discovery-radio"
+   ],
+   "first_fill_s": 10.61,
+   "recommendations_added": 15,
+   "fill_log": "(15 upcoming, 15 in total) from ListenBrainz track similarity + ListenBrainz artist similarity"
+  },
+  {
+   "mode": "off",
+   "run": 1,
+   "private_ws_mb": 38.95,
+   "total_ws_mb": 123.58,
+   "private_bytes_mb": 159.16,
+   "threads": 17,
+   "cpu_pct_one_core": 9.859,
+   "radio_worker_cpu_pct": 0.0,
+   "radio_threads": []
+  },
+  {
+   "mode": "enabled_idle",
+   "run": 1,
+   "private_ws_mb": 39.51,
+   "total_ws_mb": 124.57,
+   "private_bytes_mb": 159.58,
+   "threads": 18,
+   "cpu_pct_one_core": 9.127,
+   "radio_worker_cpu_pct": 0.0,
+   "radio_threads": [
+    "discovery-radio"
+   ]
+  },
+  {
+   "mode": "active",
+   "run": 1,
+   "private_ws_mb": 43.97,
+   "total_ws_mb": 131.05,
+   "private_bytes_mb": 170.15,
+   "threads": 19,
+   "cpu_pct_one_core": 11.259,
+   "radio_worker_cpu_pct": 0.0,
+   "radio_threads": [
+    "discovery-radio"
+   ],
+   "first_fill_s": 12.07,
+   "recommendations_added": 15,
+   "fill_log": "(15 upcoming, 15 in total) from ListenBrainz track similarity + ListenBrainz artist similarity"
+  },
+  {
+   "mode": "off",
+   "run": 2,
+   "private_ws_mb": 39.15,
+   "total_ws_mb": 124.01,
+   "private_bytes_mb": 159.35,
+   "threads": 17,
+   "cpu_pct_one_core": 8.528,
+   "radio_worker_cpu_pct": 0.0,
+   "radio_threads": []
+  },
+  {
+   "mode": "enabled_idle",
+   "run": 2,
+   "private_ws_mb": 39.43,
+   "total_ws_mb": 124.25,
+   "private_bytes_mb": 159.66,
+   "threads": 18,
+   "cpu_pct_one_core": 8.661,
+   "radio_worker_cpu_pct": 0.0,
+   "radio_threads": [
+    "discovery-radio"
+   ]
+  },
+  {
+   "mode": "active",
+   "run": 2,
+   "private_ws_mb": 44.23,
+   "total_ws_mb": 131.27,
+   "private_bytes_mb": 170.75,
+   "threads": 19,
+   "cpu_pct_one_core": 8.595,
+   "radio_worker_cpu_pct": 0.0,
+   "radio_threads": [
+    "discovery-radio"
+   ],
+   "first_fill_s": 12.06,
+   "recommendations_added": 15,
+   "fill_log": "(15 upcoming, 15 in total) from ListenBrainz track similarity + ListenBrainz artist similarity"
+  }
+ ],
+ "summary": {
+  "off": {
+   "private_ws_mb": {
+    "mean": 39.05,
+    "min": 38.95,
+    "max": 39.15
+   },
+   "total_ws_mb": {
+    "mean": 123.73,
+    "min": 123.58,
+    "max": 124.01
+   },
+   "private_bytes_mb": {
+    "mean": 159.253,
+    "min": 159.16,
+    "max": 159.35
+   },
+   "cpu_pct_one_core": {
+    "mean": 9.349,
+    "min": 8.528,
+    "max": 9.859
+   },
+   "radio_worker_cpu_pct": {
+    "mean": 0.0,
+    "min": 0.0,
+    "max": 0.0
+   },
+   "threads": {
+    "mean": 17,
+    "min": 17,
+    "max": 17
+   }
+  },
+  "enabled_idle": {
+   "private_ws_mb": {
+    "mean": 39.527,
+    "min": 39.43,
+    "max": 39.64
+   },
+   "total_ws_mb": {
+    "mean": 124.473,
+    "min": 124.25,
+    "max": 124.6
+   },
+   "private_bytes_mb": {
+    "mean": 159.63,
+    "min": 159.58,
+    "max": 159.66
+   },
+   "cpu_pct_one_core": {
+    "mean": 9.282,
+    "min": 8.661,
+    "max": 10.059
+   },
+   "radio_worker_cpu_pct": {
+    "mean": 0.0,
+    "min": 0.0,
+    "max": 0.0
+   },
+   "threads": {
+    "mean": 18,
+    "min": 18,
+    "max": 18
+   }
+  },
+  "active": {
+   "private_ws_mb": {
+    "mean": 43.237,
+    "min": 41.51,
+    "max": 44.23
+   },
+   "total_ws_mb": {
+    "mean": 130.27,
+    "min": 128.49,
+    "max": 131.27
+   },
+   "private_bytes_mb": {
+    "mean": 170.31,
+    "min": 170.03,
+    "max": 170.75
+   },
+   "cpu_pct_one_core": {
+    "mean": 9.749,
+    "min": 8.595,
+    "max": 11.259
+   },
+   "radio_worker_cpu_pct": {
+    "mean": 0.0,
+    "min": 0.0,
+    "max": 0.0
+   },
+   "threads": {
+    "mean": 19,
+    "min": 19,
+    "max": 19
+   },
+   "first_fill_s": [
+    10.61,
+    12.07,
+    12.06
+   ],
+   "all_filled": true
+  },
+  "delta_active_vs_off_private_ws_mb": 4.19,
+  "delta_enabled_idle_vs_off_private_ws_mb": 0.48
+ }
+}

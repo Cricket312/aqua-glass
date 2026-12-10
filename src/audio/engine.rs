@@ -40,7 +40,7 @@ pub enum Cmd {
     Restore { entries: Vec<(Track, EntryOrigin)>, start: usize, position_ms: u64 },
     /// Manual "Add to queue" (takes priority over radio recommendations).
     Enqueue(Vec<Track>),
-    /// Similarity Radio recommendations (appended after everything else).
+    /// Discovery Radio recommendations (appended after everything else).
     RadioAppend(Vec<Track>),
     /// Drop radio recommendations that haven't played yet.
     RadioClearUpcoming,
@@ -216,7 +216,7 @@ impl Engine {
 }
 
 /// The desktop engine is this platform's implementation of the portable
-/// playback interface (used by Similarity Radio; future sync/handoff).
+/// playback interface (used by Discovery Radio; future sync/handoff).
 impl PlaybackControl for Engine {
     fn play(&self, tracks: Vec<Track>, start: usize) {
         self.send(Cmd::Play { tracks, start })

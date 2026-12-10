@@ -305,7 +305,7 @@ fn queue_tab(app: &mut AquaApp, ui: &mut Ui) {
     let radio = st.queue_origin.iter().skip(start).filter(|o| **o == aqua_core::queue::EntryOrigin::Radio).count();
     ui.horizontal(|ui| {
         if app.radio.is_some() && app.radio_status().is_some_and(|s| s.active) {
-            ui.label(RichText::new("📡 Similarity Radio").strong().color(accent));
+            ui.label(RichText::new("📡 Discovery Radio").strong().color(accent));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.label(RichText::new("Active").size(11.5).color(accent));
             });
@@ -314,7 +314,7 @@ fn queue_tab(app: &mut AquaApp, ui: &mut Ui) {
         }
     });
     if upcoming.is_empty() {
-        ui.label(RichText::new("Nothing queued. Play a song from search to start Similarity Radio.").size(12.5).color(ui.visuals().weak_text_color()));
+        ui.label(RichText::new("Nothing queued. Play a song from search to start Discovery Radio.").size(12.5).color(ui.visuals().weak_text_color()));
         return;
     }
     let mut cmd = None;
@@ -333,24 +333,10 @@ fn queue_tab(app: &mut AquaApp, ui: &mut Ui) {
     }
 }
 
-/// Compact Discover: Similarity Radio controls and discovery strength.
+/// Compact Discover: Discovery Radio controls and Discovery Strength.
 fn discover_tab(app: &mut AquaApp, ui: &mut Ui) {
     egui::ScrollArea::vertical().id_salt("portrait_discover").auto_shrink([false, false]).show(ui, |ui| {
         super::shell::radio_controls(app, ui);
-        if app.radio.is_some() {
-            ui.add_space(6.0);
-            ui.label(RichText::new("Discovery strength").strong());
-            ui.horizontal_wrapped(|ui| {
-                for s in crate::radio::Strength::ALL {
-                    let sel = app.cfg.radio.strength == s;
-                    if ui.add(egui::Button::new(s.label()).selected(sel).corner_radius(12)).on_hover_text(s.describe()).clicked() {
-                        app.cfg.radio.strength = s;
-                        app.mark_dirty();
-                    }
-                }
-            });
-            ui.label(RichText::new(app.cfg.radio.strength.describe()).size(12.0).color(ui.visuals().weak_text_color()));
-        }
         ui.add_space(8.0);
         if ui.button("Open the full Discover page").clicked() {
             app.navigate(Page::Discover);

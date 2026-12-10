@@ -56,6 +56,19 @@ fn sample() -> Envelope<Snapshot> {
     env
 }
 
+/// Written by 0.12 (four-step radio strength, before the Discovery Radio settings).
+const FIXTURE_012: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/sync-snapshot-v1-0.12.json");
+
+#[test]
+fn snapshot_from_0_12_still_decodes_and_migrates_radio_settings() {
+    let text = std::fs::read_to_string(FIXTURE_012).unwrap();
+    let old: Envelope<Snapshot> = decode(&text, Kind::Snapshot).expect("0.12 data must stay readable");
+    let r = &old.payload.settings.radio.value;
+    assert_eq!(r.strength_pct(), 50, "Balanced → 50 %");
+    assert!(r.keep_genre && r.cache_days == 7, "new settings take their defaults");
+    assert_eq!(old.payload.queue.as_ref().unwrap().entries.len(), 4);
+}
+
 #[test]
 fn schema_v1_fixture_still_decodes_and_encodes_identically() {
     let now = sample();

@@ -16,7 +16,7 @@ enum CardAct {
     OpenPlaylist(ProviderKind, String),
     OpenAlbum(Album),
     PlayTracks(Vec<Track>, usize),
-    /// Start Similarity Radio seeded by this track.
+    /// Start Discovery Radio seeded by this track.
     Radio(Track),
 }
 
@@ -41,7 +41,7 @@ fn run(app: &mut AquaApp, a: CardAct) {
                 app.play_single(t, PlayFrom::Radio);
             } else {
                 app.play_single(t, PlayFrom::Other);
-                app.toast("Similarity Radio is off — playing just this song.", false);
+                app.toast("Discovery Radio is off — playing just this song.", false);
             }
         }
     }
@@ -302,7 +302,7 @@ pub fn home(app: &mut AquaApp, ui: &mut Ui) {
         }
         if app.radio.is_some() {
             if let Some((a, t, _)) = top.first() {
-                featured.push(Featured { kind: "YOUR TOP MIX", title: format!("{a} Mix"), desc: "Similarity Radio from the artist you play most.".into(), art: t.artwork_url.clone(), open: CardAct::Radio(t.clone()), play: Some(CardAct::Radio(t.clone())), playlist: None });
+                featured.push(Featured { kind: "YOUR TOP MIX", title: format!("{a} Mix"), desc: "Discovery Radio from the artist you play most.".into(), art: t.artwork_url.clone(), open: CardAct::Radio(t.clone()), play: Some(CardAct::Radio(t.clone())), playlist: None });
             }
         }
         let panels = ui.ctx().data(|d| d.get_temp::<bool>(egui::Id::new("aqua-panels"))).unwrap_or(false);
@@ -346,7 +346,7 @@ pub fn home(app: &mut AquaApp, ui: &mut Ui) {
         if app.radio.is_some() {
             let mixes: Vec<CardData> = top
                 .iter()
-                .map(|(a, t, n)| CardData { shape: widgets::CardShape::Wide, art: t.artwork_url.clone(), title: format!("{a} Mix"), sub: format!("Similarity Radio · {n} plays"), provider: None, open: CardAct::Radio(t.clone()), play: None })
+                .map(|(a, t, n)| CardData { shape: widgets::CardShape::Wide, art: t.artwork_url.clone(), title: format!("{a} Mix"), sub: format!("Discovery Radio · {n} plays"), provider: None, open: CardAct::Radio(t.clone()), play: None })
                 .collect();
             card_row(app, ui, "Your Top Mixes", &mixes, Some(Page::Discover));
             let disc: Vec<CardData> = recent
@@ -380,7 +380,7 @@ pub fn search(app: &mut AquaApp, ui: &mut Ui) {
             ui.label(RichText::new("Search").size(24.0).strong());
             widgets::note(ui, "Type in the search box above and press Enter. Use the service chips to choose where to search.");
             if app.radio.is_some() && app.cfg.active("radio_from_search") {
-                widgets::note(ui, "Playing a song from the results starts Similarity Radio automatically.");
+                widgets::note(ui, "Playing a song from the results starts Discovery Radio automatically.");
             }
             let recent = app.history.lock().unwrap().recent_tracks(8);
             if !recent.is_empty() {
@@ -465,9 +465,9 @@ pub fn search(app: &mut AquaApp, ui: &mut Ui) {
     });
 }
 
-/// Song rows with artwork; Play starts the song immediately (and Similarity Radio when enabled).
+/// Song rows with artwork; Play starts the song immediately (and Discovery Radio when enabled).
 fn song_rows(app: &mut AquaApp, ui: &mut Ui, tracks: &[Track]) {
-    let mut act: Option<(usize, u8)> = None; // 0 play, 1 queue, 2 alternatives, 3 like
+    let mut act: Option<(usize, u8)> = None; // 0 play, 1 queue, 2 alternatives, 3 like, 4 radio
     let accent = app.accent();
     let cur = app.state.current.as_ref().map(|t| t.key());
     for (i, t) in tracks.iter().enumerate() {
@@ -486,7 +486,7 @@ fn song_rows(app: &mut AquaApp, ui: &mut Ui, tracks: &[Track]) {
             if cur.as_deref() == Some(&t.key()) {
                 title = title.color(accent);
             }
-            ui.add(egui::Label::new(title).truncate());
+            ui.add(egui::Label::new(title).truncate().selectable(false));
             ui.horizontal(|ui| {
                 widgets::provider_badge(ui, t.provider);
                 if t.explicit {
@@ -508,12 +508,15 @@ fn song_rows(app: &mut AquaApp, ui: &mut Ui, tracks: &[Track]) {
                 if widgets::small_button(ui, "+", "Add to queue").clicked() {
                     act = Some((i, 1));
                 }
+                if widgets::small_button(ui, icon::RADIO(), "Start Discovery Radio from this song").clicked() {
+                    act = Some((i, 4));
+                }
                 if t.provider != ProviderKind::Local && widgets::small_button(ui, if app.is_liked(t) { "♥" } else { "♡" }, "Like").clicked() {
                     act = Some((i, 3));
                 }
             }
             let pb = egui::Button::new(RichText::new(icon::PLAY()).color(ui.visuals().extreme_bg_color)).fill(accent).corner_radius(14).min_size(egui::vec2(28.0, 28.0));
-            if ui.add(pb).on_hover_text(if app.radio.is_some() && app.cfg.active("radio_from_search") { "Play (starts Similarity Radio)" } else { "Play" }).clicked() {
+            if ui.add(pb).on_hover_text(if app.radio.is_some() && app.cfg.active("radio_from_search") { "Play (starts Discovery Radio)" } else { "Play" }).clicked() {
                 act = Some((i, 0));
             }
         });
@@ -526,10 +529,12 @@ fn song_rows(app: &mut AquaApp, ui: &mut Ui, tracks: &[Track]) {
         match k {
             0 => app.play_single(t, PlayFrom::Search),
             1 => {
+                app.note_queued(std::slice::from_ref(&t));
                 app.engine.send(Cmd::Enqueue(vec![t.clone()]));
                 app.toast(format!("Added “{}” to the queue", t.title), false);
             }
             2 => app.find_alternatives(&t),
+            4 => app.start_discovery_radio(t),
             _ => app.like(&t),
         }
     }
@@ -543,22 +548,8 @@ pub fn discover(app: &mut AquaApp, ui: &mut Ui) {
         ui.add_space(4.0);
         ui.label(RichText::new("Discover").size(24.0).strong());
         ui.add_space(6.0);
-        widgets::card(ui, Some("Similarity Radio"), |ui| {
+        widgets::card(ui, Some("Discovery Radio"), |ui| {
             super::shell::radio_controls(app, ui);
-            if app.radio.is_some() {
-                ui.add_space(6.0);
-                ui.horizontal_wrapped(|ui| {
-                    ui.label("Discovery strength:");
-                    for s in crate::radio::Strength::ALL {
-                        let sel = app.cfg.radio.strength == s;
-                        if ui.add(egui::Button::new(s.label()).selected(sel).corner_radius(12)).on_hover_text(s.describe()).clicked() {
-                            app.cfg.radio.strength = s;
-                            app.mark_dirty();
-                        }
-                    }
-                });
-                widgets::note(ui, app.cfg.radio.strength.describe());
-            }
         });
         if app.radio.is_none() {
             return;
@@ -707,7 +698,7 @@ pub fn queue_page(app: &mut AquaApp, ui: &mut Ui) {
         }
     });
     widgets::card(ui, None, |ui| super::shell::radio_controls(app, ui));
-    widgets::note(ui, "Double-click to jump. Songs you add yourself always play before Similarity Radio recommendations.");
+    widgets::note(ui, "Double-click to jump. Songs you add yourself always play before Discovery Radio recommendations; right-click a recommendation for why it was picked, Like, Not interested or Explore.");
     let mut cmd = None;
     let n = st.queue.len();
     let pos = st.queue_pos;
@@ -717,7 +708,7 @@ pub fn queue_page(app: &mut AquaApp, ui: &mut Ui) {
             let cur = pos == Some(i);
             let radio = st.is_radio(i);
             let r = ui.horizontal(|ui| {
-                ui.add_sized([34.0, 24.0], egui::Label::new(RichText::new(if cur { icon::NOW().to_string() } else { (i + 1).to_string() }).color(ui.visuals().weak_text_color())));
+                ui.add_sized([34.0, 24.0], egui::Label::new(RichText::new(if cur { icon::NOW().to_string() } else { (i + 1).to_string() }).color(ui.visuals().weak_text_color())).selectable(false));
                 widgets::provider_badge(ui, t.provider);
                 let mut title = RichText::new(format!("{} — {}", t.title, t.artist_line()));
                 if cur {
@@ -725,11 +716,14 @@ pub fn queue_page(app: &mut AquaApp, ui: &mut Ui) {
                 }
                 ui.add(egui::Label::new(title).truncate());
                 if radio {
-                    ui.label(RichText::new("radio").size(10.5).color(app.accent())).on_hover_text("Recommended by Similarity Radio");
+                    super::shell::recommendation_badge(app, ui, t);
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if widgets::small_button(ui, "✖", "Remove").clicked() {
                         cmd = Some(Cmd::Remove(i));
+                        if radio {
+                            app.radio_send(crate::radio::Msg::Removed(t.clone()));
+                        }
                     }
                     if i + 1 < n && widgets::small_button(ui, "⏷", "Move down").clicked() {
                         cmd = Some(Cmd::Move(i, i + 1));
@@ -740,8 +734,12 @@ pub fn queue_page(app: &mut AquaApp, ui: &mut Ui) {
                     ui.label(RichText::new(fmt_ms(t.duration_ms)).size(12.0).color(ui.visuals().weak_text_color()));
                 });
             });
-            if r.response.interact(egui::Sense::click()).double_clicked() {
+            let rr = r.response.interact(egui::Sense::click());
+            if rr.double_clicked() {
                 cmd = Some(Cmd::JumpTo(i));
+            }
+            if radio {
+                rr.context_menu(|ui| super::shell::recommendation_menu(app, ui, t, i, &mut cmd));
             }
         }
     });

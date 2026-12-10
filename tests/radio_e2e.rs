@@ -1,7 +1,8 @@
-//! Similarity Radio end-to-end: real engine + audio output + library store + radio
-//! worker. Uses the artist/album fallback source (no Last.fm key / network), which
-//! exercises start-on-play, initial fill, refill below the threshold, duplicate
-//! avoidance and manual-queue priority. Skips when no audio device exists.
+//! Discovery Radio end-to-end: real engine + audio output + library store + radio
+//! worker, with ListenBrainz / MusicBrainz simulated as unreachable. That exercises
+//! the outage fallback (your own library), start-on-play, initial fill, refill below
+//! the threshold, duplicate avoidance, manual-queue priority and learning from
+//! removed recommendations. Skips when no audio device exists.
 
 use aqua_glass::audio::engine::{wait_until, Cmd, Engine, EngineOpts};
 use aqua_glass::audio::output::Output;
@@ -9,7 +10,27 @@ use aqua_glass::config::ProviderKind;
 use aqua_glass::history::{track_ident, History};
 use aqua_glass::library::{LibraryStore, PlaylistEntry, LOCAL_ALL_ID};
 use aqua_glass::model::{Playlist, Track};
+use aqua_glass::radio::discovery::{Source, R};
 use aqua_glass::radio::{Deps, Msg, Prefs, Radio};
+use aqua_providers::brainz::{BrainzError, Recording, RelatedArtist, SimilarArtist, SimilarRecording};
+use std::collections::HashMap;
+
+/// ListenBrainz / MusicBrainz down: every request times out.
+struct Down;
+fn down<T>() -> R<T> {
+    Err(BrainzError::Unavailable("timed out".into()))
+}
+impl Source for Down {
+    fn isrc_lookup(&self, _: &str) -> R<Vec<Recording>> { down() }
+    fn recording_search(&self, _: &str, _: &str) -> R<Vec<Recording>> { down() }
+    fn recording(&self, _: &str) -> R<Option<Recording>> { down() }
+    fn similar_recordings(&self, _: &[String]) -> R<Vec<SimilarRecording>> { down() }
+    fn similar_artists(&self, _: &str) -> R<Vec<SimilarArtist>> { down() }
+    fn related_artists(&self, _: &str) -> R<Vec<RelatedArtist>> { down() }
+    fn tags(&self, _: &[String]) -> R<HashMap<String, Vec<(String, f32)>>> { down() }
+    fn popularity(&self, _: &[String]) -> R<HashMap<String, Option<u64>>> { down() }
+    fn spotify_ids(&self, _: &[String]) -> R<HashMap<String, Vec<String>>> { down() }
+}
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -71,6 +92,7 @@ fn radio_starts_fills_refills_and_respects_manual_queue() {
             local_tracks: Arc::new(move || library.lock().unwrap().tracks(ProviderKind::Local, LOCAL_ALL_ID).cloned().unwrap_or_default()),
             history,
             wake: Arc::new(|| {}),
+            source: Arc::new(Down),
         },
         Prefs { target: 15, threshold: 5, ..Prefs::default() },
     );
@@ -85,7 +107,11 @@ fn radio_starts_fills_refills_and_respects_manual_queue() {
     assert_eq!(st.queue.len(), 16);
     assert!((1..st.queue.len()).all(|i| st.is_radio(i)));
     assert!(st.queue.iter().skip(1).all(|t| t.key() != seed.key()), "seed not recommended again");
-    assert!(radio.status.lock().unwrap().source.contains("Last.fm not configured"), "fallback source is labelled");
+    {
+        let st = radio.status.lock().unwrap();
+        assert!(st.source.starts_with("Your library & history") && st.source.contains("timed out"), "fallback source and the outage are reported: {}", st.source);
+        assert!(st.reasons.values().all(|r| r.contains("from your library")), "reasons say where the songs came from");
+    }
 
     // manual queueing goes before the recommendations
     engine.send(Cmd::Enqueue(vec![manual.clone()]));
@@ -119,4 +145,48 @@ fn radio_starts_fills_refills_and_respects_manual_queue() {
     assert!(engine.snapshot().current.is_some());
     engine.send(Cmd::Shutdown);
     let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Started before the local library has been scanned (e.g. `--radio` right after
+/// launch): the radio reports that nothing is playable yet, then retries on its own —
+/// without any engine event — and fills once the library is there.
+#[test]
+fn radio_retries_when_library_appears_later() {
+    let out = Output::start("", 300);
+    if out.s.device_error.lock().unwrap().is_some() {
+        eprintln!("no audio device — skipping");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("aqua-radio-late-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut tracks = Vec::new();
+    for i in 0..20 {
+        let p = dir.join(format!("t{i}.wav"));
+        wav(&p, 1.0);
+        tracks.push(Track { provider: ProviderKind::Local, id: p.to_string_lossy().into(), title: format!("Song {i}"), artists: vec!["Artist".into()], album: "Album".into(), duration_ms: 1000, ..Default::default() });
+    }
+    let local: Arc<Mutex<Vec<Track>>> = Arc::new(Mutex::new(Vec::new()));
+    let l2 = local.clone();
+    let engine = Engine::start(out, EngineOpts::default(), 0.2, false, Box::new(|| {}));
+    let radio = Radio::start(
+        Deps {
+            engine: Arc::new(engine.clone()),
+            spotify: Arc::new(aqua_glass::services::spotify::SpotifyApi::new("", 8899)),
+            local_tracks: Arc::new(move || l2.lock().unwrap().clone()),
+            history: Arc::new(Mutex::new(History::default())),
+            wake: Arc::new(|| {}),
+            source: Arc::new(Down),
+        },
+        Prefs { target: 8, threshold: 3, ..Prefs::default() },
+    );
+    radio.send(Msg::Start(tracks[0].clone()));
+    assert!(
+        wait_until(Duration::from_secs(5), || radio.status.lock().unwrap().error.as_deref().is_some_and(|e| e.contains("No playable source"))),
+        "empty library is reported"
+    );
+    assert_eq!(engine.snapshot().radio_upcoming, 0);
+    *local.lock().unwrap() = tracks.clone(); // the scan finishes; nothing else happens
+    assert!(wait_until(Duration::from_secs(20), || engine.snapshot().radio_upcoming == 8), "filled after the retry, got {}", engine.snapshot().radio_upcoming);
+    assert!(radio.status.lock().unwrap().error.is_none());
+    let _ = std::fs::remove_dir_all(&dir);
 }

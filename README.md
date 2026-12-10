@@ -8,9 +8,11 @@ RAM impact.
 
 * No Electron, no Chromium, no embedded browser, no helper processes.
 * Measured: **~41–42 MB private memory idle / during playback, ~43–45 MB with the richest
-  presets**, Similarity Radio ≈ +0.1 MB (Linux development environment, see
+  presets**, Discovery Radio ≈ +4 MB while active (Linux development environment, see
   [Benchmarks](docs/BENCHMARKS.md)). The default soft target is 200 MB.
-* **Automatic Similarity Radio**: play one song from search and similar songs keep coming.
+* **Discovery Radio**: play one song and recommendations keep coming, from free and open
+  ListenBrainz / MusicBrainz data (no account or key), with a Discovery Strength slider and
+  preferences learned locally.
 * No telemetry, no analytics, no ads. Tokens live in Windows Credential Manager.
 
 > **Status — please read.** Everything listed under "Verified" below was compiled, run and
@@ -26,7 +28,7 @@ RAM impact.
 
 ![Home](docs/screenshot-home.png)
 
-![Similarity Radio](docs/screenshot-radio.png)
+![Discovery Radio](docs/screenshot-radio.png)
 
 ## Contents
 
@@ -34,7 +36,7 @@ RAM impact.
 2. [Connecting your services](#connecting-your-services)
 3. [What works with which service](#what-works-with-which-service)
 4. [Using Aqua Glass](#using-aqua-glass)
-5. [Similarity Radio](#similarity-radio)
+5. [Discovery Radio](#discovery-radio)
 6. [Settings, RAM ratings and presets](#settings-ram-ratings-and-presets)
 7. [Privacy and security](#privacy-and-security)
 8. [Building from source](#building-from-source)
@@ -42,7 +44,7 @@ RAM impact.
 10. [Architecture](#architecture)
 11. [Known limitations](#known-limitations)
 
-Further reading: [Configuration reference](docs/CONFIGURATION.md) · [Testing Similarity Radio with Last.fm](docs/TESTING-LASTFM.md) ·
+Further reading: [Configuration reference](docs/CONFIGURATION.md) · [Testing Discovery Radio live](docs/TESTING-DISCOVERY.md) ·
 [Benchmarks](docs/BENCHMARKS.md) · [Changelog](CHANGELOG.md)
 
 ---
@@ -119,7 +121,7 @@ matched.)
 [Spotify Soloist](https://developer.spotify.com/documentation/soloist) is Spotify's
 official headless Spotify Connect player. It runs as a separate background program
 (no window) and plays the audio. Aqua Glass stays your only music interface: it keeps
-its own queue, manual-queue priority and Similarity Radio, and tells Soloist which song
+its own queue, manual-queue priority and Discovery Radio, and tells Soloist which song
 to play over Soloist's local WebSocket API.
 
 Setup, once (Settings › Music Services › Spotify playback):
@@ -175,7 +177,7 @@ phone-like column and restores the previous size afterwards. The portrait screen
 * a full-width search field at the top of the Search page (tapping Search puts the cursor
   in it).
 
-It is the same app underneath: the player, music services, Similarity Radio, library and
+It is the same app underneath: the player, music services, Discovery Radio, library and
 artwork cache are shared, so switching never starts anything twice and playback continues
 uninterrupted. Only what is visible is built:
 
@@ -254,7 +256,7 @@ choose; recordings are never swapped silently.
   * a top bar with back/forward and a centred search pill (its ⚙ button sets the service
     filter and shows account status);
   * the main content area and the persistent bottom player;
-  * an optional right panel with Queue / Similarity Radio / Lyrics tabs, shown only when
+  * an optional right panel with Queue / Discovery Radio / Lyrics tabs, shown only when
     you open it. Click the artwork in the player for the
   Now Playing page. There are no social features.
 * **Home** shows a featured banner (from your own playlists or top mix), Recently Played, Favorite Playlists, Made For You (Spotify-made playlists
@@ -331,7 +333,7 @@ from about 600 px wide everything sits in one row.
   animations and the mini-player/overlay windows. The window only redraws when something
   changes, plus a 5-second housekeeping tick.
 * **Everything that plays keeps working:** playback and track changes, the queue,
-  Similarity Radio (it runs on its own thread and keeps refilling), global hotkeys, media
+  Discovery Radio (it runs on its own thread and keeps refilling), global hotkeys, media
   keys, listening history and the EQ.
 * **Leaving restores** the previous window size, position and layout, the page you were
   on, the theme and animations. Covers and pages reload as you look at them. Nothing in
@@ -413,41 +415,61 @@ aren't shown. Each section loads on its own: if one fails, the rest still shows 
 note, and a **Retry** button reloads the page. **Local artists** get a page from your
 files: their songs, albums and Play / Shuffle.
 
-## Similarity Radio
+## Discovery Radio
 
-Play a single song from search results and Aqua Glass starts **Similarity Radio**
-automatically (Settings › Playback › Similarity Radio; on by default). The song plays
-immediately; ~15 similar, *playable* songs are added to the "Automatically Recommended"
-part of the queue in the background and refilled when fewer than 5 remain.
+Play a single song (from search, or **Start Discovery Radio** in any song's menu, or the
+📻 button on a search result) and Aqua Glass keeps the music going with recommendations.
+The song plays immediately; ~15 recommended, *playable* songs are added after the songs
+you queued yourself and refilled when fewer than 5 remain. Settings › **Discovery Radio**;
+every change applies immediately.
 
-* **Source of similarity:** [Last.fm](https://www.last.fm/api)'s public similarity data
-  (`track.getSimilar`, `artist.getSimilar`, `artist.getTopTracks`). It needs a free API key:
-  create one at <https://www.last.fm/api/account/create> and paste it in Settings ›
-  Playback › Similarity Radio (stored in Credential Manager). Only the seed's artist/title
-  and related artist names are sent; no Last.fm account or scrobbling.
-* **Without a key** the radio falls back to songs by the same artist / from the same album
-  (local library and Spotify) and labels itself "Artist & album based". It never invents
-  recommendations.
-* **Playable only:** each candidate is matched to a track you can actually play — your local
-  library first, then Spotify (when Premium playback is ready) using the same strict
-  matching as playlist transfer (no live/remix/cover substitutions). Unmatched candidates
-  are dropped.
-* **Discovery strength:** *Familiar* (the seed's closest similar tracks), *Balanced* (plus the
-  best-known songs of the 6 closest related artists), *Adventurous* (artists 4–24 in the
-  related-artist list, seed artist down-weighted), *Deep Discovery* (artists 10–60, their
-  less popular tracks, popularity-penalised, seed artist and songs you've heard excluded).
-* **Rules:** Prefer Unheard, Avoid Recently Played (7 days), Avoid Duplicates (per session),
-  Allow Repeated Artists (off = one per artist per batch, not within the last 4), Learn From
-  Likes and Skips (3 skips drop an artist for the session — never the seed's artist; likes
-  boost an artist and steer the seed), Stay Close to Original (otherwise the seed follows
-  the radio), Endless Radio, target size and refill threshold, preferred provider.
-* **Queue behaviour:** songs you add with "Add to queue" always play before recommendations;
-  playing a playlist or album never gets radio mixed in (with "Activate from Album/Artist
-  Pages" on, recommendations follow *after* the album). Controls in the right panel:
-  Radio on/off, Refresh, More Like This, Stay close to original, Save queue as playlist
-  (Spotify playlist for Spotify songs, M3U file for the rest).
-* **Footprint:** one worker thread that only exists while the feature is on, woken by queue
-  changes (no polling); bounded caches (48 Last.fm responses); measured ≈ +0.1 MB.
+* **Free, no account:** similarity comes from [ListenBrainz](https://listenbrainz.org)
+  (open listening data: which recordings and artists people play in the same sessions) and
+  [MusicBrainz](https://musicbrainz.org) (identification, artist relationships). No API
+  key, no subscription, no sign-up. Last.fm is now *optional*: with a free key its similar
+  tracks/artists are blended in.
+* **What is sent:** only the starting song's title, artist and ISRC, and MusicBrainz IDs.
+  Nothing about you, your library or your history. Requests identify themselves as
+  `AquaGlass/<version> ( https://github.com/Cricket312/aqua-glass )` (the public project
+  page as the contact the services ask for) and are paced at **1 request per second per
+  service**, honouring their rate-limit headers, with timeouts, backoff and cancellation.
+* **How it works:** identify the song (ISRC, else text search ranked by ListenBrainz
+  popularity and checked by duration) → ListenBrainz similar recordings (plus a second hop
+  at higher strengths) and similar artists → if those are empty, MusicBrainz artist
+  relationships → if the services are unreachable, recommendations cached earlier for the
+  song, then your own library and history. The source in use is always shown; nothing is
+  invented when data is missing.
+* **Discovery Strength 0–100 %:** 0 % familiar (closest, most-played similar songs),
+  25 % occasional discoveries, 50 % balanced, 75 % unfamiliar but similar artists, 100 %
+  obscure and adjacent (less-listened recordings, further similarity hops, still connected
+  to the starting song). Measured live: the median listener count of the recommendations
+  for "Karma Police" falls from ~197,000 at 0 % to ~475 at 100 %.
+* **Rules:** Prioritize Unheard Songs, Avoid Recently Played (7 days), Allow Repeated
+  Artists (off = one per artist per batch, none of the last four), Include Lesser-Known
+  Artists, Maintain Original Genre (ListenBrainz tags), Stay Close to Original, Automatic
+  Queue Refill, queue length and refill threshold, provider (automatic / local / Spotify).
+  Live, remix, cover, karaoke, instrumental, demo, sped-up and similar versions are skipped.
+* **Learns locally:** finishing, liking, replaying and queueing a song raises it and its
+  artist; early skips, *Not interested* and removed recommendations lower them. Weights
+  fade (45-day half-life), and one accidental skip barely counts. Stored only on this PC in
+  `discovery-taste.json` (bounded), never synced or exported. *Reset learned preferences*
+  and *Clear history & recommendation cache* are in Settings.
+* **Playable only, never interrupting:** each recommendation is matched to something you
+  can play: your local library first, then Spotify when Premium playback is ready (the
+  ListenBrainz MBID → Spotify mapping, else a strict search; unplayable tracks are
+  dropped). Recommendations are appended to Aqua Glass' own queue in the background;
+  playback is never interrupted.
+* **In the queue:** recommendations carry a 📻 badge; hover for *why it was recommended*
+  (from the real data: similarity links, shared tags, listener counts, what you liked).
+  Right-click for Why this song · Like · Not interested · Explore: more like this. Radio
+  controls (Discover page, Queue, right panel): on/off, Discovery Strength slider,
+  Regenerate, Explore from this song, Stay close to original. Settings show each service's
+  status (requests, failures, cache hits, cooldowns).
+* **Footprint (measured, docs/BENCHMARKS.md):** +4.2 MB private memory while active with
+  a filled queue (+0.5 MB with the feature on but not started), radio threads at 0.0 % CPU
+  when idle, no polling. Caches are bounded: in memory, at most a few hundred responses
+  with a time limit; on disk, recommendations for at most 40 starting songs, kept 7 days
+  by default.
 * Listening history (last 500 plays, `history.json`) stays on your PC and can be cleared.
 
 ## Settings, RAM ratings and presets
@@ -495,10 +517,11 @@ RAM badge:
 * No telemetry, analytics or advertising SDKs. Crash reports (0.4.1+) are written only to
   a local file; nothing is uploaded.
 * Network access only to: Spotify (accounts/api/CDN/access points), image CDNs for
-  artwork, Last.fm (Similarity Radio, when a key is set) and lrclib.net for lyrics (when Lyrics is on:
-  sends title, artist, album, duration).
+  artwork, ListenBrainz and MusicBrainz (Discovery Radio, while it runs: the starting
+  song's title/artist/ISRC and MusicBrainz IDs only), Last.fm (optional, when a key is set)
+  and lrclib.net for lyrics (when Lyrics is on: sends title, artist, album, duration).
   The full table is in Settings → Privacy.
-* OAuth refresh tokens and the Last.fm key are stored in **Windows Credential
+* OAuth refresh tokens and the optional Last.fm key are stored in **Windows Credential
   Manager** (`AquaGlass/...`), never in files, logs or exports. Error messages are scrubbed
   of token-like strings.
 * Diagnostic logging is off by default.
@@ -548,9 +571,11 @@ cargo test --workspace           # unit + integration tests (all crates)
 scripts/check-portable.sh        # portable crates have no UI/audio/OS deps; aqua-core builds for Android
 ```
 
-* 111 unit tests across the workspace (including Similarity Radio and its live self-test harness: the four discovery modes differ as specified,
-  duplicate/artist/recently-played/skip/like rules, unplayable candidates dropped, Last.fm
-  response parsing, history bounds), plus: config persistence/migration/invalid files, feature registry and
+* Unit tests across the workspace, including Discovery Radio against a fake data source
+  (strength levels differ, refill without duplicates, artist spacing, unwanted versions and
+  unplayable tracks dropped, outage → cache → library fallback, rate limits, cancellation,
+  identification, learning with decay, genre and history rules, bounded caches),
+  ListenBrainz/MusicBrainz response parsing and pacing, preference migration, plus: config persistence/migration/invalid files, feature registry and
   presets, disable/restore visuals, shortcut parsing and conflicts, theme loading and
   validation, Spotify response parsing (both 2026 and older field names), API
   error classification, OAuth PKCE (RFC 7636 vector), library import/sync/conflicts/
@@ -561,7 +586,10 @@ scripts/check-portable.sh        # portable crates have no UI/audio/OS deps; aqu
 * `tests/radio_e2e.rs` runs the real engine, audio output, library store and radio worker:
   radio starts from a played song, fills to 15, a manually queued song plays before the
   recommendations, the queue refills before running out, no duplicates, Stop clears only
-  the recommendations.
+  the recommendations; and a radio started before the library scan finished fills once it
+  has.
+* `crates/aqua-radio/tests/discovery_live.rs` (ignored by default) runs the pipeline against
+  the live services; see [docs/TESTING-DISCOVERY.md](docs/TESTING-DISCOVERY.md).
 * `tests/playback.rs` plays generated audio through the real decoder → DSP → audio output →
   engine: auto-advance (gapless and not, including a track shorter than the buffer), seek,
   pause, end of queue, missing files, Spotify without a session. It needs an audio device
@@ -571,7 +599,8 @@ scripts/check-portable.sh        # portable crates have no UI/audio/OS deps; aqu
   preservation (manual items stay ahead of radio items after a round trip), deterministic
   merges for like/unlike and two-device playlist edits, reconnect-after-days history merge,
   handoff planning, no secrets or local paths in payloads.
-* `bench/run_bench.py` and `bench/soak.py` reproduce the memory benchmarks; see
+* `bench/run_bench.py` and `bench/soak.py` reproduce the memory benchmarks
+  (`bench/discovery_bench.py`: Discovery Radio off / on / active against the live services); see
   [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for the procedure, environment and results.
 
 ## Architecture
@@ -589,15 +618,17 @@ crates/
     history.rs       local listening history (bounded)
     library.rs       import cache, snapshot-based sync, conflicts, backups
     matching.rs      cross-service track matching
-    prefs.rs         portable Similarity Radio preferences
+    prefs.rs         portable Discovery Radio preferences
     session.rs       saved "remember queue" session (keeps entry origins)
     sync/            versioned cross-device sync + handoff data model (no networking)
     secrets.rs, storage.rs, platform.rs   hooks the platform fills in (secret store,
                      data directory, browser launcher)
-  aqua-providers/    oauth (PKCE loopback), spotify (Web API), lastfm,
+  aqua-providers/    oauth (PKCE loopback), spotify (Web API), brainz (ListenBrainz +
+                     MusicBrainz, paced and cached), lastfm (optional),
                      lyrics, shared rate limiter — reqwest + rustls, no OS APIs
-  aqua-radio/        Similarity Radio: gather (Last.fm) → rank/filter → resolve → queue
-                     refill, driven through PlaybackControl
+  aqua-radio/        Discovery Radio: identify → gather (ListenBrainz/MusicBrainz, optional
+                     Last.fm, cache, library) → rank (strength, rules, local taste) →
+                     resolve to playable tracks → queue refill, via PlaybackControl
 src/                 Windows desktop app
   main.rs            entry point (windows_subsystem in release)
   lib.rs             run(): CLI, window options
@@ -656,12 +687,13 @@ Honest list of what is not done or not verified:
   network route to them in the build environment). Parsing is tested against fixtures that
   follow the documented response formats, but end-to-end sign-in, sync, playback and
   transfers need verification with real accounts.
-* **Similarity Radio has not yet run against real Last.fm responses**: the build sandbox
-  blocks `ws.audioscrobbler.com`. Parsing is tested against Last.fm's documented JSON, the
-  pipeline against a deterministic similarity graph, and the end-to-end flow (start from
-  search, fill, refill, manual priority, no duplicates) with the artist/album fallback and real
-  audio. To run the live checks on your PC (in-app button, `--radio-selftest`, or
-  `cargo test --test lastfm_live -- --ignored`), see **[docs/TESTING-LASTFM.md](docs/TESTING-LASTFM.md)**.
+* **Discovery Radio → Spotify was not exercised live.** The ListenBrainz/MusicBrainz
+  pipeline ran against the live services (see [docs/TESTING-DISCOVERY.md](docs/TESTING-DISCOVERY.md))
+  and filled the queue from a local library, but resolving recommendations to Spotify tracks
+  needs a Premium sign-in that the build environment doesn't have. ListenBrainz Labs is a
+  community service without guarantees; when it is down the radio says so and falls back to
+  cached results and your library. The first fill takes ~5–15 s because requests are paced
+  at one per second.
 * The interface follows the supplied Aqua Glass concept image. The window keeps the native
   Windows title bar (with dark mode) instead of the concept's custom-drawn one.
 * Not implemented: crossfade, WASAPI exclusive mode, lyric translations, lyric blur/

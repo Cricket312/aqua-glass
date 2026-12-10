@@ -9,7 +9,7 @@
 //! * Android (future): a controller wired to a `MediaSessionService`,
 //!   audio focus and notification controls, using Android audio output.
 //!
-//! Similarity Radio and (future) sync/handoff only talk to this trait, so they
+//! Discovery Radio and (future) sync/handoff only talk to this trait, so they
 //! never depend on a particular audio backend or UI toolkit.
 
 use crate::model::{RepeatMode, Track};
@@ -63,7 +63,7 @@ pub struct PlayRecord {
 }
 
 impl PlayerState {
-    /// Queue entry `i` (play order) is a Similarity Radio recommendation.
+    /// Queue entry `i` (play order) is a Discovery Radio recommendation.
     pub fn is_radio(&self, i: usize) -> bool {
         self.queue_origin.get(i) == Some(&EntryOrigin::Radio)
     }
@@ -89,7 +89,7 @@ pub trait PlaybackControl: Send + Sync {
     fn enqueue(&self, tracks: Vec<Track>);
     /// Manual "Play next".
     fn play_next(&self, tracks: Vec<Track>);
-    /// Similarity Radio recommendations (after everything else).
+    /// Discovery Radio recommendations (after everything else).
     fn append_radio(&self, tracks: Vec<Track>);
     /// Drop radio recommendations that haven't played yet.
     fn clear_radio_upcoming(&self);

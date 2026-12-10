@@ -11,7 +11,7 @@
 //! * the window is redrawn only when something changes (engine state, input),
 //!   plus a 5 s heartbeat for housekeeping — no periodic progress repaints.
 //!
-//! Playback, the queue, Similarity Radio (its own thread, fed by engine events),
+//! Playback, the queue, Discovery Radio (its own thread, fed by engine events),
 //! global hotkeys, media keys, listening history and the audio processing keep
 //! running unchanged: they never depended on the interface.
 //!

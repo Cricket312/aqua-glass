@@ -1,7 +1,7 @@
 //! Application frame (styled after the Aqua Glass concept): collapsible sidebar
 //! with pill navigation and a RAM card, top bar with back/forward and a centred
 //! search pill, persistent bottom player, and the optional right panel
-//! (Queue / Similarity Radio / Lyrics).
+//! (Queue / Discovery Radio / Lyrics).
 
 use super::widgets::{self, icon};
 use super::{AquaApp, Filter, Page, PlayFrom};
@@ -787,7 +787,7 @@ fn player_bar(app: &mut AquaApp, ui: &mut Ui) {
                 tog(app, RightPanel::Lyrics);
             }
             let qc = if matches!(rp, RightPanel::Queue | RightPanel::Radio) { accent } else { v.text_color() };
-            if icon_btn(ui, "☰", 15.0, qc, "Queue & Similarity Radio") {
+            if icon_btn(ui, "☰", 15.0, qc, "Queue & Discovery Radio") {
                 tog(app, RightPanel::Queue);
             }
             if app.cfg.active("vis_in_bar") && ui.available_width() > 110.0 {
@@ -860,7 +860,7 @@ fn right_panel(app: &mut AquaApp, ui: &mut Ui) {
     let accent = app.accent();
     ui.horizontal(|ui| {
         let mut rp = app.cfg.general.right_panel;
-        let mut items = vec![(RightPanel::Queue, "Queue"), (RightPanel::Radio, "Similarity Radio")];
+        let mut items = vec![(RightPanel::Queue, "Queue"), (RightPanel::Radio, "Discovery Radio")];
         if app.cfg.active("lyrics") {
             items.push((RightPanel::Lyrics, "Lyrics"));
         }
@@ -882,11 +882,25 @@ fn right_panel(app: &mut AquaApp, ui: &mut Ui) {
     }
 }
 
-/// Similarity Radio status + controls (shared by the right panel, Now Playing and Discover).
+/// Discovery Strength slider (shared by Settings, Discover, the radio panel and portrait).
+pub fn strength_slider(app: &mut AquaApp, ui: &mut Ui) {
+    let mut v = app.cfg.radio.strength_pct() as u32;
+    ui.horizontal(|ui| {
+        ui.label("Discovery Strength");
+        let r = ui.add(egui::Slider::new(&mut v, 0..=100).step_by(5.0).suffix(" %"));
+        if r.changed() {
+            app.cfg.radio.discovery_strength = Some(v as u8);
+            app.mark_dirty();
+        }
+    });
+    ui.label(RichText::new(aqua_core::prefs::strength_label(v as u8)).size(11.5).color(ui.visuals().weak_text_color()));
+}
+
+/// Discovery Radio status + controls (shared by the right panel, Now Playing and Discover).
 pub fn radio_controls(app: &mut AquaApp, ui: &mut Ui) {
     if app.radio.is_none() {
         ui.horizontal(|ui| {
-            ui.label(RichText::new("Similarity Radio is off").color(ui.visuals().weak_text_color()));
+            ui.label(RichText::new("Discovery Radio is off").color(ui.visuals().weak_text_color()));
             if ui.small_button("Turn on").clicked() {
                 app.request_toggle("similarity_radio", true);
             }
@@ -907,20 +921,25 @@ pub fn radio_controls(app: &mut AquaApp, ui: &mut Ui) {
             }
         }
         if st.active {
-            ui.label(RichText::new("⏺ Similarity Radio Active").size(12.5).color(accent));
+            ui.label(RichText::new(format!("{} Discovery Radio", icon::RADIO())).size(12.5).color(accent));
             if st.fetching {
-                ui.spinner();
+                ui.spinner().on_hover_text("Finding recommendations…");
             }
         } else {
-            ui.label(RichText::new("Similarity Radio").size(12.5).color(ui.visuals().weak_text_color()));
+            ui.label(RichText::new("Discovery Radio").size(12.5).color(ui.visuals().weak_text_color()));
         }
     });
     if st.active {
-        if let Some(s) = &st.seed {
-            ui.label(RichText::new(format!("Based on {} — {}", s.artist_line(), s.title)).size(11.5).color(ui.visuals().weak_text_color()));
+        if let Some(s) = &st.original_seed {
+            ui.label(RichText::new(format!("Started from {} — {}", s.artist_line(), s.title)).size(11.5).color(ui.visuals().weak_text_color()));
+        }
+        if let (Some(s), Some(o)) = (&st.seed, &st.original_seed) {
+            if s.key() != o.key() && !app.cfg.on("radio_stay_close") {
+                ui.label(RichText::new(format!("Now also following {} — {}", s.artist_line(), s.title)).size(11.0).color(ui.visuals().weak_text_color()));
+            }
         }
         if !st.source.is_empty() {
-            ui.label(RichText::new(&st.source).size(11.0).color(ui.visuals().weak_text_color()));
+            ui.add(egui::Label::new(RichText::new(format!("Source: {}", st.source)).size(11.0).color(ui.visuals().weak_text_color())).wrap());
         }
         if let Some(e) = &st.error {
             ui.add(egui::Label::new(RichText::new(e).size(11.5).color(widgets::impact_color(crate::features::Impact::High))).wrap());
@@ -928,12 +947,13 @@ pub fn radio_controls(app: &mut AquaApp, ui: &mut Ui) {
             ui.add(egui::Label::new(RichText::new(m).size(11.5).color(ui.visuals().weak_text_color())).wrap());
         }
     }
+    strength_slider(app, ui);
     ui.horizontal_wrapped(|ui| {
-        if ui.add_enabled(st.active, egui::Button::new("⟳ Refresh")).on_hover_text("Replace upcoming recommendations").clicked() {
+        if ui.add_enabled(st.active && !st.fetching, egui::Button::new("⟳ Regenerate")).on_hover_text("Replace the upcoming recommendations with a fresh set").clicked() {
             app.radio_send(crate::radio::Msg::Refresh);
         }
         if let Some(t) = app.state.current.clone() {
-            if ui.button("More Like This").on_hover_text("Re-seed the radio from the current song").clicked() {
+            if ui.button(format!("{} Explore from this song", icon::RADIO())).on_hover_text("Re-seed the radio from the song playing now").clicked() {
                 app.radio_send(crate::radio::Msg::MoreLike(t));
             }
         }
@@ -945,9 +965,44 @@ pub fn radio_controls(app: &mut AquaApp, ui: &mut Ui) {
         }
         ui.label(RichText::new("Stay close to original").size(12.5));
     });
-    if app.lastfm_key.is_empty() {
-        ui.label(RichText::new("Add a free Last.fm API key (Settings › Playback) for real similarity recommendations; without it the radio uses the same artist/album.").size(11.0).color(ui.visuals().weak_text_color()));
+}
+
+/// Right-click menu of a queued recommendation: why, like, dismiss, explore.
+pub fn recommendation_menu(app: &mut AquaApp, ui: &mut Ui, t: &crate::model::Track, i: usize, cmd: &mut Option<Cmd>) {
+    ui.set_max_width(380.0);
+    match app.radio_reason(t) {
+        Some(r) => {
+            ui.label(RichText::new("Why this song").strong().size(12.0));
+            ui.add(egui::Label::new(RichText::new(r).size(11.5)).wrap());
+        }
+        None => {
+            ui.label(RichText::new("Recommended by Discovery Radio").size(11.5));
+        }
     }
+    ui.separator();
+    if t.provider != ProviderKind::Local && !app.is_liked(t) && ui.button(format!("{} Like", icon::HEART())).clicked() {
+        let t = t.clone();
+        app.like(&t);
+        ui.close();
+    }
+    if ui.button("🚫 Not interested").on_hover_text("Remove it and recommend it (and, after repeats, the artist) less").clicked() {
+        *cmd = Some(Cmd::Remove(i));
+        app.radio_send(crate::radio::Msg::Dismissed(t.clone()));
+        ui.close();
+    }
+    if ui.button(format!("{} Explore: more like this", icon::RADIO())).on_hover_text("Re-seed the radio from this song").clicked() {
+        app.radio_send(crate::radio::Msg::MoreLike(t.clone()));
+        ui.close();
+    }
+}
+
+/// Small accent marker shown on recommended tracks (hover: why).
+pub fn recommendation_badge(app: &AquaApp, ui: &mut Ui, t: &crate::model::Track) {
+    let accent = app.accent();
+    let r = ui.label(RichText::new(icon::RADIO()).size(11.0).color(accent));
+    let why = app.radio_reason(t).unwrap_or_else(|| "Recommended by Discovery Radio".into());
+    let actions = if t.provider == ProviderKind::Local { "Not interested · Explore" } else { "Like · Not interested · Explore" };
+    r.on_hover_text(format!("{why}\n\nRight-click for {actions}"));
 }
 
 fn section_label(ui: &mut Ui, text: &str) {
@@ -1008,12 +1063,12 @@ fn queue_tab(app: &mut AquaApp, ui: &mut Ui) {
             if *radio && !shown_radio_header {
                 shown_radio_header = true;
                 ui.add_space(6.0);
-                ui.label(RichText::new("Automatically Recommended").size(12.5).color(accent));
+                ui.label(RichText::new(format!("{} Discovery Radio recommendations", icon::RADIO())).size(12.5).color(accent));
             }
             queue_row(app, ui, t, *i, *radio, &mut cmd);
         }
         if upcoming.is_empty() {
-            ui.label(RichText::new("Nothing queued. Play a song from search to start Similarity Radio.").size(12.5).color(ui.visuals().weak_text_color()));
+            ui.label(RichText::new("Nothing queued. Play a song from search to start Discovery Radio.").size(12.5).color(ui.visuals().weak_text_color()));
         }
     });
     if let Some(c) = cmd {
@@ -1030,7 +1085,7 @@ fn radio_tab(app: &mut AquaApp, ui: &mut Ui) {
     let mut save = false;
     let pos = st.queue_pos.map(|p| p + 1).unwrap_or(0);
     let recs: Vec<(usize, &crate::model::Track)> = st.queue.iter().enumerate().skip(pos).filter(|(i, _)| st.is_radio(*i)).collect();
-    section_label(ui, &format!("Automatically Recommended ({})", recs.len()));
+    section_label(ui, &format!("Recommendations ({})", recs.len()));
     egui::ScrollArea::vertical().id_salt("rp_radio").auto_shrink([false, false]).max_height(ui.available_height() - 40.0).show(ui, |ui| {
         for (i, t) in &recs {
             queue_row(app, ui, t, *i, true, &mut cmd);
@@ -1063,8 +1118,11 @@ pub(super) fn queue_row(app: &mut AquaApp, ui: &mut Ui, t: &crate::model::Track,
     child.add_space(4.0);
     child.vertical(|ui| {
         ui.set_width((w - 120.0).max(80.0));
-        ui.add(egui::Label::new(RichText::new(&t.title).size(14.0).strong()).truncate());
+        ui.add(egui::Label::new(RichText::new(&t.title).size(14.0).strong()).truncate().selectable(false));
         ui.horizontal(|ui| {
+            if radio {
+                recommendation_badge(app, ui, t);
+            }
             if t.provider != ProviderKind::Local {
                 widgets::provider_badge(ui, t.provider);
             }
@@ -1075,6 +1133,9 @@ pub(super) fn queue_row(app: &mut AquaApp, ui: &mut Ui, t: &crate::model::Track,
         if resp.hovered() {
             if widgets::small_button(ui, "✖", if radio { "Remove recommendation" } else { "Remove" }).clicked() {
                 *cmd = Some(Cmd::Remove(i));
+                if radio {
+                    app.radio_send(crate::radio::Msg::Removed(t.clone()));
+                }
             }
         } else {
             ui.label(RichText::new(fmt_ms(t.duration_ms)).size(12.0).color(v.weak_text_color()));
@@ -1082,6 +1143,9 @@ pub(super) fn queue_row(app: &mut AquaApp, ui: &mut Ui, t: &crate::model::Track,
     });
     if resp.double_clicked() {
         *cmd = Some(Cmd::JumpTo(i));
+    }
+    if radio {
+        resp.context_menu(|ui| recommendation_menu(app, ui, t, i, cmd));
     }
     let _ = PlayFrom::Other;
 }

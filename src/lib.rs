@@ -41,6 +41,8 @@ pub fn run() -> eframe::Result<()> {
     // `aqua-glass.exe song.mp3 other.flac` plays the files (enables "Open with")
     let files: Vec<std::path::PathBuf> = args.iter().skip(1).map(std::path::PathBuf::from).filter(|p| p.is_file()).collect();
     let start_page = args.iter().position(|a| a == "--page").and_then(|i| args.get(i + 1)).cloned();
+    // `--radio song.flac`: play the file and start Discovery Radio from it
+    let start_radio = args.iter().any(|a| a == "--radio");
     let (cfg, warning) = config::Config::load();
     let debug_log = args.iter().any(|a| a == "--debug-log");
     let safe_mode = args.iter().any(|a| a == "--safe-mode");
@@ -73,16 +75,16 @@ pub fn run() -> eframe::Result<()> {
         opts,
         Box::new(move |cc| {
             let mut app = ui::AquaApp::new(cc, cfg, warning, start_hidden, safe_mode);
-            app.open_cli(files, start_page.as_deref());
+            app.open_cli(files, start_page.as_deref(), start_radio);
             Ok(Box::new(app))
         }),
     )
 }
 
-/// `aqua-glass.exe --radio-selftest ["Artist" "Title"]` — runs the Similarity Radio
-/// self-test against the real Last.fm API, prints the report (when started from a
-/// terminal) and saves it to `<data>\\radio-selftest-<time>.txt`. Exit code 0 = all
-/// checks passed. The key comes from `AQUA_LASTFM_KEY` or the one saved in Settings.
+/// `aqua-glass.exe --radio-selftest ["Artist" "Title"]` — runs the Discovery Radio
+/// self-test against the real ListenBrainz / MusicBrainz services (no key needed),
+/// prints the report (when started from a terminal) and saves it to
+/// `<data>\\radio-selftest-<time>.txt`. Exit code 0 = all checks passed.
 fn radio_selftest_cli(artist: Option<&str>, title: Option<&str>) -> i32 {
     #[cfg(windows)]
     unsafe {
@@ -90,12 +92,11 @@ fn radio_selftest_cli(artist: Option<&str>, title: Option<&str>) -> i32 {
         let _ = windows::Win32::System::Console::AttachConsole(windows::Win32::System::Console::ATTACH_PARENT_PROCESS);
     }
     services::install_crypto();
-    let key = std::env::var("AQUA_LASTFM_KEY").ok().filter(|k| !k.trim().is_empty()).or_else(|| security::get(security::keys::LASTFM_API_KEY)).unwrap_or_default();
     let artist = artist.unwrap_or("Radiohead");
     let title = title.unwrap_or("Karma Police");
     let mut lib = library::LibraryStore::open(util::data_dir().join("library"));
     let local = lib.tracks(config::ProviderKind::Local, library::LOCAL_ALL_ID).cloned().unwrap_or_default();
-    let t = radio::self_test(&key, artist, title, &local);
+    let t = radio::self_test(&radio::discovery::Live, artist, title, &local);
     println!("{}", t.report);
     let path = util::data_dir().join(format!("radio-selftest-{}.txt", util::now_unix()));
     match util::atomic_write(&path, t.report.as_bytes()) {

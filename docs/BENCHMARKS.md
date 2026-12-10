@@ -415,3 +415,41 @@ Raw data: `bench/results-before-panels-linux-dev.json` and
   * The wash is therefore the optional "Page Colour Wash" feature (off in the Minimal
     preset).
   * With a GPU on Windows, pixel blending runs on the GPU, but that hasn't been measured.
+
+## v0.13.0 — Discovery Radio (ListenBrainz / MusicBrainz)
+
+`bench/discovery_bench.py` ran against the **live** ListenBrainz and MusicBrainz services.
+- Every run starts from a fresh data folder: empty caches, nothing learned.
+- Balanced preset, a 28-song local library, Radiohead "Karma Police" playing on the Queue
+  page.
+- 3 runs per mode, interleaved, sampled for 15 s.
+- The active runs are sampled 15 s *after* the first fill.
+
+Raw data: `bench/results-discovery-linux-dev.json`.
+
+| | Feature off | On, not started | Active, queue filled |
+|---|---|---|---|
+| Private working set (mean) | 39.05 MB | 39.53 MB (**+0.5**) | 43.24 MB (**+4.2**; runs +2.5 / +4.9 / +5.2) |
+| Total working set | 123.7 MB | 124.5 MB | 130.3 MB |
+| Threads | 17 | 18 (radio worker, blocked) | 19 (+ the HTTP client's runtime) |
+| CPU, whole process (% of one core) | 9.3 | 9.3 | 9.7 |
+| CPU, radio threads | — | 0.0 | 0.0 |
+| First fill | — | — | 10.6 / 12.1 / 12.1 s, 15 songs each |
+
+* **Memory: +4.2 MB while active**, within the 5 MB goal (the 10 MB ceiling is never
+  reached in any run). Enabled but not started costs +0.5 MB: just the worker thread,
+  blocked on its channel. Off costs nothing.
+* **CPU at idle: none measurable.** After the fill the radio threads used 0.0 % (under one
+  10 ms tick in 15 s). The whole-process figure is dominated by the software-rendered UI
+  playing music, and its differences are within run-to-run noise. The worker wakes only
+  on queue changes, or once when a retry is due.
+* **First fill: ~10–12 s from a cold start.** That includes the first local-library scan
+  (the radio retries every 3 s until a playable source exists) and about 8–15 requests,
+  paced at one per second per service. Refills reuse the cached answers.
+* Fixed while measuring:
+  * Started right at launch, the radio found an empty library, then waited for an engine
+    event that might not come. It now retries on its own after 3 s.
+  * A finished fetch left its freed buffers in glibc's arena (~1.7 MB). The fetch thread
+    now releases them, as Essential Mode already did.
+  * Per-PC measurements recorded for the old Last.fm radio are dropped on upgrade
+    (measurement revision), so Settings shows the new engine's cost.

@@ -27,6 +27,9 @@ pub struct Limits {
 pub fn limits_for(host: &str) -> Limits {
     if host.contains("spotify.com") {
         Limits { rate: 3.0, burst: 6.0, background_reserve: 3.0 }
+    } else if host.ends_with("listenbrainz.org") || host.ends_with("musicbrainz.org") {
+        // both projects ask for at most one request per second per application
+        Limits { rate: 1.0, burst: 1.0, background_reserve: 0.0 }
     } else {
         Limits { rate: 5.0, burst: 10.0, background_reserve: 2.0 }
     }
@@ -96,6 +99,12 @@ impl State {
         wait
     }
 
+    /// Pause without counting a 429 (e.g. `X-RateLimit-Remaining: 0`).
+    pub fn defer(&mut self, now: Instant, d: Duration) {
+        let until = now + d;
+        self.blocked_until = Some(self.blocked_until.map_or(until, |b| b.max(until)));
+    }
+
     pub fn success(&mut self) {
         self.strikes = 0;
     }
@@ -161,6 +170,22 @@ pub fn acquire(host: &str) -> Result<(), Duration> {
         }
         std::thread::sleep(wait.min(Duration::from_secs(5)));
     }
+}
+
+/// Non-blocking variant of `acquire` for callers that wait (and can cancel)
+/// themselves: Duration::ZERO = send now (a token was taken), else how long to wait.
+pub fn reserve_now(host: &str) -> Duration {
+    let mut m = states().lock().unwrap();
+    let now = Instant::now();
+    let st = m.entry(host.to_string()).or_insert_with(|| State::new(limits_for(host), now));
+    st.reserve(now, is_background())
+}
+
+/// Hold all requests to `host` for `d` (rate-limit window used up).
+pub fn defer(host: &str, d: Duration) {
+    let mut m = states().lock().unwrap();
+    let now = Instant::now();
+    m.entry(host.to_string()).or_insert_with(|| State::new(limits_for(host), now)).defer(now, d);
 }
 
 pub fn on_429(host: &str, retry_after: Option<Duration>) -> Duration {
@@ -264,6 +289,20 @@ mod tests {
         assert!(s.last_retry_after.unwrap() <= Duration::from_secs(60));
         s.success();
         assert_eq!(s.penalize(t0, None), Duration::from_secs(4));
+    }
+
+    #[test]
+    fn brainz_services_are_paced_at_one_per_second() {
+        let t0 = Instant::now();
+        let mut s = State::new(limits_for("labs.api.listenbrainz.org"), t0);
+        assert!(s.reserve(t0, true).is_zero(), "background work may use the single token");
+        let w = s.reserve(t0, true);
+        assert!(w > Duration::from_millis(900) && w <= Duration::from_secs(1), "{w:?}");
+        assert!(s.reserve(t0 + Duration::from_millis(1001), false).is_zero());
+        // an exhausted window defers without counting as a 429
+        s.defer(t0, Duration::from_secs(20));
+        assert!(s.reserve(t0 + Duration::from_secs(5), false) >= Duration::from_secs(14));
+        assert_eq!(s.total_429, 0);
     }
 
     #[test]

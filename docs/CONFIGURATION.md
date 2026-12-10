@@ -10,7 +10,7 @@ but it is plain TOML and safe to edit while Aqua Glass is closed.
 * **Invalid files:** unparsable files are copied to `settings.toml.bad` and defaults are used
   (you get a notification). Out-of-range values are clamped; unknown feature ids are dropped;
   missing keys get defaults.
-* **Secrets are never stored here.** Spotify refresh tokens and the Last.fm API key are in Windows Credential Manager under `AquaGlass`. Exported settings are
+* **Secrets are never stored here.** Spotify refresh tokens and the optional Last.fm API key are in Windows Credential Manager under `AquaGlass`. Exported settings are
   therefore safe to share.
 
 Other files in the data folder:
@@ -19,7 +19,9 @@ Other files in the data folder:
 |---|---|
 | `settings.toml` | this configuration |
 | `measurements.toml` | per-feature RAM deltas measured on this PC |
-| `radio-selftest-*.txt` | Last.fm self-test reports |
+| `radio-selftest-*.txt` | Discovery Radio live self-test reports |
+| `discovery-taste.json` | Discovery Radio's locally learned preferences (artist/song weights; at most 1,500 artists and 3,000 songs; never synced or exported; Settings › Discovery Radio › Reset learned preferences) |
+| `discovery-cache.json` | recommendations stored for up to 40 starting songs, used when ListenBrainz is unreachable; expires after `cache_days` (Clear history & recommendation cache) |
 | `history.json` | last 500 plays (local only; Settings › Playback › Clear listening history) |
 | `cache/local-art/` | cover art extracted from local files |
 | `themes/*.toml` | user themes (declarative; no scripts) |
@@ -43,6 +45,7 @@ Every optional feature is a boolean under `[features]`. The table is generated f
 estimate shown in the UI until a measurement on your PC exists. *Visual* features are
 switched off by "Disable All Visual Customizations". Preset columns show the value each
 preset applies.
+
 
 ### General
 
@@ -90,17 +93,24 @@ preset applies.
 |---|---|---|---|---|---|---|---|---|---|
 | `remember_queue` | Restore Queue on Launch | LOW | +0–1 MB |  |  | ✔ | ✔ | ✔ | ✔ |
 | `notifications` | Track Change Notifications | LOW | +0.5–3 MB |  |  |  |  | ✔ | ✔ |
-| `similarity_radio` | Automatic Similarity Radio | LOW | +0.5–3 MB |  |  | ✔ | ✔ | ✔ | ✔ |
+
+### Discovery Radio
+
+| id | Name | RAM impact | Estimate | Requires | Visual | Min | Bal | Enh | Full |
+|---|---|---|---|---|---|---|---|---|---|
+| `similarity_radio` | Discovery Radio | LOW | +0.5–5 MB |  |  | ✔ | ✔ | ✔ | ✔ |
 | `radio_from_search` | Activate from Search | LOW | +0–0 MB | `similarity_radio` |  | ✔ | ✔ | ✔ | ✔ |
 | `radio_from_artist` | Activate from Artist Pages | LOW | +0–0 MB | `similarity_radio` |  |  |  |  |  |
 | `radio_from_album` | Activate from Album Pages | LOW | +0–0 MB | `similarity_radio` |  |  |  |  |  |
-| `radio_endless` | Endless Radio | LOW | +0–0.5 MB | `similarity_radio` |  | ✔ | ✔ | ✔ | ✔ |
-| `radio_prefer_unheard` | Prefer Unheard Songs | LOW | +0–0 MB | `similarity_radio` |  | ✔ | ✔ | ✔ | ✔ |
+| `radio_endless` | Automatic Queue Refill | LOW | +0–0.5 MB | `similarity_radio` |  | ✔ | ✔ | ✔ | ✔ |
+| `radio_prefer_unheard` | Prioritize Unheard Songs | LOW | +0–0 MB | `similarity_radio` |  | ✔ | ✔ | ✔ | ✔ |
 | `radio_avoid_recent` | Avoid Recently Played | LOW | +0–0 MB | `similarity_radio` |  | ✔ | ✔ | ✔ | ✔ |
-| `radio_avoid_duplicates` | Avoid Duplicate Tracks | LOW | +0–0 MB | `similarity_radio` |  | ✔ | ✔ | ✔ | ✔ |
 | `radio_repeat_artists` | Allow Repeated Artists | LOW | +0–0 MB | `similarity_radio` |  |  |  |  |  |
+| `radio_lesser_known` | Include Lesser-Known Artists | LOW | +0–0 MB | `similarity_radio` |  |  |  |  |  |
+| `radio_keep_genre` | Maintain Original Genre | LOW | +0–0 MB | `similarity_radio` |  | ✔ | ✔ | ✔ | ✔ |
 | `radio_learn` | Learn From Likes and Skips | LOW | +0–0.2 MB | `similarity_radio` |  | ✔ | ✔ | ✔ | ✔ |
 | `radio_stay_close` | Stay Close to Original | LOW | +0–0 MB | `similarity_radio` |  |  |  |  |  |
+| `radio_lastfm` | Use Last.fm as Extra Source | LOW | +0–0.5 MB | `similarity_radio` |  | ✔ | ✔ | ✔ | ✔ |
 
 ### Audio
 
@@ -108,6 +118,7 @@ preset applies.
 |---|---|---|---|---|---|---|---|---|---|
 | `eq` | Equalizer | LOW | +0–0.5 MB |  |  |  |  |  |  |
 | `bass_boost` | Bass Boost | LOW | +0–0.2 MB |  |  |  |  |  |  |
+| `tidepool` | Tidepool Integration | LOW | +0.1–0.5 MB |  |  |  |  |  |  |
 | `normalization` | Volume Normalization / ReplayGain | LOW | +0–0.5 MB |  |  |  | ✔ | ✔ | ✔ |
 | `fades` | Fade In / Fade Out | LOW | +0–0.1 MB |  |  |  | ✔ | ✔ | ✔ |
 | `gapless` | Gapless Playback | LOW | +0–2 MB |  |  | ✔ | ✔ | ✔ | ✔ |
@@ -179,7 +190,7 @@ preset applies.
 | Section | Keys |
 |---|---|
 | `[general]` | `last_settings_category`, `window_pos`, `window_size`, `ui_scale` (0.6–2.5), `sidebar_width`, `sidebar_collapsed`, `right_panel` (`Closed`/`Queue`/`Radio`/`Lyrics`/`Info`) |
-| `[radio]` | `strength` (`Familiar`/`Balanced`/`Adventurous`/`DeepDiscovery`), `target` (5–50, default 15), `threshold` (default 5), `provider` (`Automatic`/`Spotify`/`Local`; a pre-0.6 `YouTube` value loads as `Automatic`) |
+| `[radio]` | `discovery_strength` (0–100 %, default 50; from 0.13), `target` (5–50, default 15), `threshold` (default 5), `provider` (`Automatic`/`Spotify`/`Local`; a pre-0.6 `YouTube` value loads as `Automatic`), `cache_days` (1–30, default 7). Files from 0.12 and earlier carry `strength` (`Familiar`/`Balanced`/`Adventurous`/`DeepDiscovery`); it is read once and mapped to 10/50/75/95 %, then no longer written |
 | `[appearance]` | `theme` (name), `font_path`, `player_bar_layout` (`Classic`/`Centered`/`Compact`), `player_bar_height` |
 | `[background]` | `image_path`, `blur_radius` (0–80), `dim` (0–1), `opacity` (0–1), `anim_speed`, `anim_fps` (5–60), `transition_ms`, `scale` (`Fill`/`Fit`/`Stretch`/`Center`), `parallax_px` |
 | `[playback]` | `preferred_provider`, `ask_when_both`, `volume`, `muted`, `shuffle`, `repeat` (`Off`/`All`/`One`), `quality` (`Low96`/`Normal160`/`High320`), `fade_ms`, `seek_step_s`, `volume_step` |

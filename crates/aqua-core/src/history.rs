@@ -1,5 +1,5 @@
 //! Bounded local listening history (last 500 plays) used for "Recently Played",
-//! Similarity Radio ("Prefer Unheard", "Avoid Recently Played", skip learning) and
+//! Discovery Radio ("Prefer Unheard", "Avoid Recently Played", skip learning) and
 //! "Your Top Mixes". Stored only on this PC (`history.json`); never uploaded.
 
 use crate::playback::PlayRecord;

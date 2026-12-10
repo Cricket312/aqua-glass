@@ -27,7 +27,7 @@ aqua-glass/                 desktop app (Windows 11; egui, cpal, librespot, Win3
 ├── crates/
 │   ├── aqua-core/          portable core — no UI, audio, network or OS APIs
 │   ├── aqua-providers/     music services over HTTPS (reqwest + rustls)
-│   └── aqua-radio/         Similarity Radio engine
+│   └── aqua-radio/         Discovery Radio engine
 └── docs/
 ```
 
@@ -64,7 +64,7 @@ This crate holds the Spotify Web API (search, library, playlists, the 2026 respo
 
 ### `aqua-radio` (adds nothing beyond the two crates above)
 
-Similarity Radio, unchanged in behaviour. It covers:
+Discovery Radio, unchanged in behaviour. It covers:
 
 - gathering candidates from Last.fm for each discovery strength;
 - ranking: duplicates, recently played, unheard, repeated artists, skips and likes;
@@ -118,7 +118,7 @@ Kotlin (Jetpack Compose UI, MediaSessionService, WorkManager, Keystore)
 aqua-mobile-ffi  (future crate: thin #[uniffi::export] facade)
    ├── aqua-core       models, queue, history, library, sync, handoff planner
    ├── aqua-providers  Spotify Web API, Last.fm, lyrics
-   └── aqua-radio      Similarity Radio worker
+   └── aqua-radio      Discovery Radio worker
 ```
 
 - **UI:** Compose, talking to a small facade. Examples: `search()`, `library()`, `queue_state()`, `radio_start(seed)`, `plan_handoff(offer)`. The facade returns plain records that UniFFI can expose. Using egui on Android would be possible but isn't recommended (accessibility, IME and system integration).
@@ -254,7 +254,7 @@ Conflict rules (all deterministic, tested in `sync/tests.rs`):
    3. browsing, search, library, history (read-only first);
    4. `MediaSessionService` + `PlaybackControl` bridge;
    5. Spotify App Remote;
-   6. Similarity Radio.
+   6. Discovery Radio.
 5. **Handoff UI** on both platforms using `plan_handoff`; `pause_request` relay.
 6. Move `transfer.rs` and the library-sync jobs (`ui/jobs.rs`) into the portable crates when the phone needs them.
 

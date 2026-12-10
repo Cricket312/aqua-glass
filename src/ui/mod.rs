@@ -52,7 +52,7 @@ pub enum Page {
     Artist(Artist),
 }
 
-/// Where playback was started from (decides whether Similarity Radio starts).
+/// Where playback was started from (decides whether Discovery Radio starts).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlayFrom {
     Search,
@@ -204,6 +204,8 @@ pub struct AquaApp {
     pub main_hidden: bool,
     pub radio: Option<crate::radio::Radio>,
     radio_prefs_last: Option<crate::radio::Prefs>,
+    /// Seed waiting for the radio worker to start (radio was just switched on).
+    pending_radio_seed: Option<Track>,
     pub history: Arc<Mutex<crate::history::History>>,
     /// Track keys liked in this session or present in a cached Liked collection.
     pub liked_keys: std::collections::HashSet<String>,
@@ -338,6 +340,7 @@ impl AquaApp {
             main_hidden: false,
             radio: None,
             radio_prefs_last: None,
+            pending_radio_seed: None,
             history,
             liked_keys: Default::default(),
             lastfm_key: crate::security::get(crate::security::keys::LASTFM_API_KEY).unwrap_or_default(),
@@ -378,16 +381,18 @@ impl AquaApp {
     }
 
     /// Handle command-line files / start page.
-    pub fn open_cli(&mut self, files: Vec<std::path::PathBuf>, page: Option<&str>) {
+    pub fn open_cli(&mut self, files: Vec<std::path::PathBuf>, page: Option<&str>, radio: bool) {
         #[cfg(feature = "local-files")]
         {
             let tracks: Vec<Track> = files.iter().filter_map(|f| crate::audio::local::probe_track(f)).collect();
-            if !tracks.is_empty() {
+            if radio && !tracks.is_empty() {
+                self.start_discovery_radio(tracks[0].clone());
+            } else if !tracks.is_empty() {
                 self.engine.send(Cmd::Play { tracks, start: 0 });
             }
         }
         #[cfg(not(feature = "local-files"))]
-        let _ = files;
+        let _ = (files, radio);
         if let Some(p) = page {
             match p {
                 "home" => self.page = Page::Home,
@@ -397,6 +402,11 @@ impl AquaApp {
                 "queue" => self.page = Page::Queue,
                 "transfer" => self.page = Page::Transfer,
                 "settings" => self.page = Page::Settings,
+                "discover" => self.page = Page::Discover,
+                "discovery-settings" => {
+                    self.page = Page::Settings;
+                    self.settings.category = features::Category::Discovery;
+                }
                 "performance" => {
                     self.page = Page::Settings;
                     self.settings.category = features::Category::Performance;
@@ -414,13 +424,39 @@ impl AquaApp {
         self.radio.as_ref().map(|r| r.status.lock().unwrap().clone())
     }
 
+    /// Why a queued recommendation was chosen (None for songs the radio didn't add).
+    pub fn radio_reason(&self, t: &Track) -> Option<String> {
+        self.radio.as_ref().and_then(|r| r.status.lock().unwrap().reason(t).map(|s| s.to_string()))
+    }
+
     pub fn radio_send(&self, m: crate::radio::Msg) {
         if let Some(r) = &self.radio {
             r.send(m);
         }
     }
 
-    /// Play a single song from search results — starts Similarity Radio when enabled.
+    /// "Start Discovery Radio" on a track: play it now and keep going with
+    /// recommendations seeded by it (switches the feature on if needed).
+    pub fn start_discovery_radio(&mut self, t: Track) {
+        if !self.provider_enabled(t.provider) {
+            self.toast(format!("{} is disabled in Settings › Music Services.", t.provider.label()), true);
+            return;
+        }
+        self.engine.send(Cmd::Play { tracks: vec![t.clone()], start: 0 });
+        if self.radio.is_some() {
+            self.radio_send(crate::radio::Msg::Start(t));
+        } else {
+            self.pending_radio_seed = Some(t);
+            self.request_toggle("similarity_radio", true);
+        }
+    }
+
+    /// Tell the radio a track was queued by hand (a positive learning signal).
+    pub fn note_queued(&self, tracks: &[Track]) {
+        self.radio_send(crate::radio::Msg::Queued(tracks.to_vec()));
+    }
+
+    /// Play a single song from search results — starts Discovery Radio when enabled.
     pub fn play_single(&mut self, t: Track, from: PlayFrom) {
         if !self.provider_enabled(t.provider) {
             self.toast(format!("{} is disabled in Settings › Music Services.", t.provider.label()), true);
@@ -1037,7 +1073,7 @@ impl AquaApp {
                 winint::set_backdrop(h, c.active("window_backdrop"), self.current_theme().dark);
             }
         }
-        // Similarity Radio: worker exists only while enabled
+        // Discovery Radio: worker exists only while enabled (no threads, caches or requests otherwise)
         if c.active("similarity_radio") {
             let prefs = self.radio_prefs();
             if self.radio.is_none() {
@@ -1052,9 +1088,13 @@ impl AquaApp {
                         },
                         history: self.history.clone(),
                         wake: Arc::new(move || ctx2.request_repaint()),
+                        source: Arc::new(crate::radio::discovery::Live),
                     },
                     prefs.clone(),
                 ));
+                if let Some(t) = self.pending_radio_seed.take() {
+                    self.radio_send(crate::radio::Msg::Start(t));
+                }
             } else if self.radio_prefs_last.as_ref() != Some(&prefs) {
                 if let Some(r) = &self.radio {
                     r.send(crate::radio::Msg::Prefs(prefs.clone()));

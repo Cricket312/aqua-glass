@@ -1,6 +1,6 @@
 //! Last.fm web services (read-only, API key only — no user account needed):
 //! `track.getSimilar`, `artist.getSimilar`, `artist.getTopTracks`.
-//! Used as the similarity source for Similarity Radio. Responses are kept in a
+//! Used as the similarity source for Discovery Radio. Responses are kept in a
 //! small bounded cache. Get a free API key at https://www.last.fm/api/account/create.
 
 use std::collections::VecDeque;

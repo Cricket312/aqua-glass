@@ -372,6 +372,32 @@ impl SpotifyApi {
         Ok(v["tracks"]["items"].as_array().into_iter().flatten().filter_map(parse_track).collect())
     }
 
+    /// Search relinked to the user's market (`market=from_token`), so tracks that
+    /// can't be played in the user's country come back with `is_playable: false`
+    /// (parsed as `unavailable`). Falls back to a plain search if refused.
+    pub fn search_playable(&self, q: &str, limit: u32) -> Result<Vec<Track>, ApiError> {
+        let lim = limit.clamp(1, SEARCH_LIMIT).to_string();
+        let url = url::Url::parse_with_params(&format!("{API}/search"), &[("q", q), ("type", "track"), ("limit", lim.as_str()), ("market", "from_token")])
+            .map_err(|e| ApiError::Other(0, e.to_string()))?;
+        match self.get(url.as_str()) {
+            Ok(v) => Ok(v["tracks"]["items"].as_array().into_iter().flatten().filter_map(parse_track).collect()),
+            Err(ApiError::Forbidden(_)) | Err(ApiError::Other(400, _)) => self.search_tracks(q, limit),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// One track (`GET /tracks/{id}?market=from_token`); None if it doesn't exist.
+    pub fn track(&self, id: &str) -> Result<Option<Track>, ApiError> {
+        if id.len() != 22 || !id.chars().all(|c| c.is_ascii_alphanumeric()) {
+            return Ok(None);
+        }
+        match self.get(&format!("{API}/tracks/{id}?market=from_token")) {
+            Ok(v) => Ok(parse_track(&v)),
+            Err(ApiError::NotFound) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
     /// Create a private playlist for the current user (POST /me/playlists, falling back to /users/{id}/playlists).
     pub fn create_playlist(&self, user_id: &str, name: &str, description: &str) -> Result<String, ApiError> {
         let body = json!({"name": name, "description": description, "public": false});

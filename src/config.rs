@@ -447,7 +447,7 @@ pub enum RightPanel {
     #[default]
     Closed,
     Queue,
-    /// Similarity Radio tab.
+    /// Discovery Radio tab.
     Radio,
     Lyrics,
     Info,
@@ -456,14 +456,25 @@ pub enum RightPanel {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct RadioCfg {
+    /// Pre-0.13 four-step setting: read to migrate, never written.
+    #[serde(skip_serializing)]
     pub strength: crate::radio::Strength,
+    /// Discovery Strength 0–100 % (None until set: derived from `strength`).
+    pub discovery_strength: Option<u8>,
     pub target: usize,
     pub threshold: usize,
     pub provider: crate::radio::RadioProvider,
+    /// Days ListenBrainz / MusicBrainz answers and recommendations stay cached.
+    pub cache_days: u32,
 }
 impl Default for RadioCfg {
     fn default() -> Self {
-        RadioCfg { strength: crate::radio::Strength::Balanced, target: 15, threshold: 5, provider: crate::radio::RadioProvider::Automatic }
+        RadioCfg { strength: crate::radio::Strength::Balanced, discovery_strength: None, target: 15, threshold: 5, provider: crate::radio::RadioProvider::Automatic, cache_days: 7 }
+    }
+}
+impl RadioCfg {
+    pub fn strength_pct(&self) -> u8 {
+        self.discovery_strength.unwrap_or(self.strength.percent()).min(100)
     }
 }
 
@@ -525,7 +536,7 @@ impl Default for Config {
 }
 
 impl Config {
-    /// The portable Similarity Radio preferences (shared model in `aqua_core::prefs`).
+    /// The portable Discovery Radio preferences (shared model in `aqua_core::prefs`).
     pub fn radio_prefs(&self) -> aqua_core::prefs::RadioPrefs {
         aqua_core::prefs::RadioPrefs {
             enabled: self.on("similarity_radio"),
@@ -533,16 +544,21 @@ impl Config {
             start_from_artist: self.on("radio_from_artist"),
             start_from_album: self.on("radio_from_album"),
             strength: self.radio.strength,
+            discovery_strength: Some(self.radio.strength_pct()),
             target: self.radio.target,
             threshold: self.radio.threshold,
             provider: self.radio.provider,
             endless: self.on("radio_endless"),
             prefer_unheard: self.on("radio_prefer_unheard"),
             avoid_recent: self.on("radio_avoid_recent"),
-            avoid_duplicates: self.on("radio_avoid_duplicates"),
+            avoid_duplicates: true,
             allow_repeat_artists: self.on("radio_repeat_artists"),
             learn: self.on("radio_learn"),
             stay_close: self.on("radio_stay_close"),
+            lesser_known: self.on("radio_lesser_known"),
+            keep_genre: self.on("radio_keep_genre"),
+            use_lastfm: self.on("radio_lastfm"),
+            cache_days: self.radio.cache_days,
         }
     }
 
@@ -556,14 +572,17 @@ impl Config {
             ("radio_endless", p.endless),
             ("radio_prefer_unheard", p.prefer_unheard),
             ("radio_avoid_recent", p.avoid_recent),
-            ("radio_avoid_duplicates", p.avoid_duplicates),
             ("radio_repeat_artists", p.allow_repeat_artists),
             ("radio_learn", p.learn),
             ("radio_stay_close", p.stay_close),
+            ("radio_lesser_known", p.lesser_known),
+            ("radio_keep_genre", p.keep_genre),
+            ("radio_lastfm", p.use_lastfm),
         ] {
             self.set(id, on);
         }
-        self.radio.strength = p.strength;
+        self.radio.discovery_strength = Some(p.strength_pct());
+        self.radio.cache_days = p.cache_days.clamp(1, 90);
         self.radio.target = p.target;
         self.radio.threshold = p.threshold;
         self.radio.provider = p.provider;

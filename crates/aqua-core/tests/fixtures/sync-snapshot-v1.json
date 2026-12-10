@@ -123,7 +123,7 @@
           "start_from_search": true,
           "start_from_artist": false,
           "start_from_album": false,
-          "strength": "Balanced",
+          "discovery_strength": null,
           "target": 15,
           "threshold": 5,
           "provider": "Automatic",
@@ -133,7 +133,11 @@
           "avoid_duplicates": true,
           "allow_repeat_artists": false,
           "learn": true,
-          "stay_close": false
+          "stay_close": false,
+          "lesser_known": false,
+          "keep_genre": true,
+          "use_lastfm": true,
+          "cache_days": 7
         }
       },
       "stamp": {
@@ -392,7 +396,7 @@
           "start_from_search": true,
           "start_from_artist": false,
           "start_from_album": false,
-          "strength": "Balanced",
+          "discovery_strength": null,
           "target": 15,
           "threshold": 5,
           "provider": "Automatic",
@@ -402,7 +406,11 @@
           "avoid_duplicates": true,
           "allow_repeat_artists": false,
           "learn": true,
-          "stay_close": false
+          "stay_close": false,
+          "lesser_known": false,
+          "keep_genre": true,
+          "use_lastfm": true,
+          "cache_days": 7
         },
         "stamp": {
           "ms": 1763000004000,

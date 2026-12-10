@@ -208,6 +208,20 @@ pub struct Measurement {
     pub delta_mb: f32,
     pub samples: u32,
     pub measured_at: i64,
+    /// Implementation revision of the feature when measured (see [`feature_rev`]).
+    #[serde(default)]
+    pub rev: u32,
+}
+
+/// Bumped when a feature's implementation changes enough that measurements taken
+/// with the old one no longer describe it; such measurements are dropped on load.
+/// Discovery Radio: 1 = the ListenBrainz/MusicBrainz engine (0.13), replacing the
+/// Last.fm-based Similarity Radio.
+pub fn feature_rev(id: &str) -> u32 {
+    match id {
+        "similarity_radio" => 1,
+        _ => 0,
+    }
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -222,8 +236,13 @@ impl Measurements {
     pub fn load() -> Self {
         std::fs::read_to_string(Self::path())
             .ok()
-            .and_then(|s| toml::from_str(&s).ok())
+            .and_then(|s| toml::from_str::<Self>(&s).ok())
+            .map(Self::without_stale)
             .unwrap_or_default()
+    }
+    fn without_stale(mut self) -> Self {
+        self.by_feature.retain(|id, m| m.rev == feature_rev(id));
+        self
     }
     pub fn save(&self) {
         if let Ok(s) = toml::to_string_pretty(self) {
@@ -231,7 +250,7 @@ impl Measurements {
         }
     }
     pub fn record(&mut self, id: &str, delta_mb: f32) {
-        let e = self.by_feature.entry(id.to_string()).or_insert(Measurement { delta_mb: 0.0, samples: 0, measured_at: 0 });
+        let e = self.by_feature.entry(id.to_string()).or_insert(Measurement { delta_mb: 0.0, samples: 0, measured_at: 0, rev: feature_rev(id) });
         // running mean
         e.delta_mb = (e.delta_mb * e.samples as f32 + delta_mb.max(0.0)) / (e.samples + 1) as f32;
         e.samples += 1;
@@ -330,5 +349,16 @@ mod tests {
         let e = &m.by_feature["x"];
         assert_eq!(e.samples, 3);
         assert!((e.delta_mb - 4.0).abs() < 1e-4);
+    }
+    #[test]
+    fn measurements_of_a_replaced_implementation_are_dropped() {
+        let old = "[by_feature.similarity_radio]\ndelta_mb = 15.4\nsamples = 3\nmeasured_at = 1\n\n[by_feature.eq]\ndelta_mb = 0.3\nsamples = 1\nmeasured_at = 1\n";
+        let m = toml::from_str::<Measurements>(old).unwrap().without_stale();
+        assert!(!m.by_feature.contains_key("similarity_radio"), "old radio engine's measurement dropped");
+        assert!(m.by_feature.contains_key("eq"), "unchanged features keep theirs");
+        let mut m = m;
+        m.record("similarity_radio", 4.0);
+        let again = toml::from_str::<Measurements>(&toml::to_string(&m).unwrap()).unwrap().without_stale();
+        assert!((again.by_feature["similarity_radio"].delta_mb - 4.0).abs() < 1e-4, "new measurements survive a reload");
     }
 }

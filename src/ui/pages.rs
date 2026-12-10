@@ -106,6 +106,7 @@ pub enum RowAction {
     Open(Track),
     Alternatives(Track),
     GoAlbum(Track),
+    Radio(Track),
 }
 
 /// Virtualized track list: only visible rows are laid out.
@@ -180,6 +181,10 @@ fn track_row(app: &mut AquaApp, ui: &mut Ui, t: &Track, i: usize, row_h: f32, cu
                             act = Some(RowAction::Like(t.clone()));
                             ui.close();
                         }
+                        if ui.button(format!("{} Start Discovery Radio", icon::RADIO())).on_hover_text("Play this song and keep going with recommendations based on it").clicked() {
+                            act = Some(RowAction::Radio(t.clone()));
+                            ui.close();
+                        }
                         if !t.album_id.is_empty() && t.provider == ProviderKind::Spotify && ui.button("Go to album").clicked() {
                             act = Some(RowAction::GoAlbum(t.clone()));
                             ui.close();
@@ -210,8 +215,13 @@ fn track_row(app: &mut AquaApp, ui: &mut Ui, t: &Track, i: usize, row_h: f32, cu
 pub fn handle_row_action(app: &mut AquaApp, tracks: &[Track], a: RowAction) {
     match a {
         RowAction::Play(i) => { let f = page_from(app); app.play_list(tracks.to_vec(), i, f) },
-        RowAction::Next(t) => app.engine.send(Cmd::PlayNext(vec![t])),
+        RowAction::Next(t) => {
+            app.note_queued(std::slice::from_ref(&t));
+            app.engine.send(Cmd::PlayNext(vec![t]));
+        }
+        RowAction::Radio(t) => app.start_discovery_radio(t),
         RowAction::Queue(t) => {
+            app.note_queued(std::slice::from_ref(&t));
             app.engine.send(Cmd::Enqueue(vec![t.clone()]));
             app.toast(format!("Queued “{}”", t.title), false);
         }
@@ -904,7 +914,7 @@ fn request_artist_extra(app: &mut AquaApp, name: &str) {
 fn artist_extra_sections(app: &mut AquaApp, ui: &mut Ui, name: &str, p: ProviderKind) {
     if app.lastfm_key.trim().is_empty() {
         ui.add_space(8.0);
-        ui.label(RichText::new("Similar artists, listener counts and a biography come from Last.fm — add a Last.fm API key in Settings › Playback (Similarity Radio) to see them.").small().color(ui.visuals().weak_text_color()));
+        ui.label(RichText::new("Similar artists, listener counts and a biography come from Last.fm — add an optional Last.fm API key in Settings › Discovery Radio to see them.").small().color(ui.visuals().weak_text_color()));
         return;
     }
     let Some(extra) = app.view.artist_extra.get(name).cloned() else { return };

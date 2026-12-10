@@ -2,7 +2,7 @@
 //! client (<https://developer.spotify.com/documentation/soloist>).
 //!
 //! Soloist runs as a separate process and plays the audio itself (Windows:
-//! WASAPI). Aqua Glass keeps its own queue and Similarity Radio and tells
+//! WASAPI). Aqua Glass keeps its own queue and Discovery Radio and tells
 //! Soloist which track to play through Soloist's local WebSocket API.
 //!
 //! * Soloist is **not bundled**: the user downloads it from Spotify and points

@@ -1,5 +1,69 @@
 # Changelog
 
+## 0.13.0 — 2026-12-10 (Discovery Radio)
+
+### Discovery Radio replaces Similarity Radio
+- **Free, open similarity data, no account or key:**
+  - ListenBrainz: similar recordings and artists, tags, popularity, MBID → Spotify
+    mapping.
+  - MusicBrainz: identification by ISRC or search, artist relationships.
+  - Last.fm is now optional ("Use Last.fm as Extra Source", only with a key).
+- **Fallbacks:**
+  - The order is: ListenBrainz track similarity → artist similarity → MusicBrainz
+    relationships → recommendations cached for the song → your library and history.
+  - The source in use and any failures are shown.
+  - Nothing is invented when data is missing.
+- **Discovery Strength 0–100 %** replaces the four modes:
+  - The slider is in the radio controls and in Settings.
+  - Old settings map to 10 / 50 / 75 / 95 %.
+  - Measured live: the median listener count of the recommendations falls from ~197,000
+    at 0 % to ~475 at 100 %.
+- **New rules:**
+  - Include Lesser-Known Artists.
+  - Maintain Original Genre (shared ListenBrainz tags).
+  - Live, remix, cover, karaoke, instrumental, demo and sped-up versions are skipped.
+  - "Avoid Duplicate Tracks" is always on now.
+- **Learns locally:**
+  - Signals: completions, likes, replays, queueing, early skips, *Not interested* and
+    removed recommendations.
+  - Weights fade with a 45-day half-life, and accidental skips barely count.
+  - Stored in `discovery-taste.json`; never synced or exported.
+  - Reset learned preferences / Clear history & recommendation cache.
+- **Playable only:**
+  - Local library first, then Spotify via the ListenBrainz mapping, then a strict
+    search.
+  - Unplayable tracks are filtered out (`market=from_token`).
+  - Playback is never interrupted.
+- **UI:**
+  - A new Settings › Discovery Radio page: radio, strength and queue, rules,
+    personalisation, learned data and cache, providers with live status, and the live
+    self-test.
+  - 📻 badges on recommendations, with the real reason on hover.
+  - Right-click a recommendation: Why this song · Like · Not interested · Explore.
+  - Regenerate, Explore from this song, and Start Discovery Radio on any song.
+  - The privacy table lists the new hosts.
+- **Reliability:**
+  - Requests are paced at 1 per second per service and honour rate-limit headers.
+  - 10 s timeouts, backoff, single-flight requests with cancellation (a regenerated radio
+    stops the old fetch).
+  - Bounded, time-limited caches.
+  - The user agent `AquaGlass/<version> ( https://github.com/Cricket312/aqua-glass )`
+    names the public project page as contact.
+- **Measured (docs/BENCHMARKS.md):**
+  - +4.2 MB private memory while active (+0.5 MB enabled but idle).
+  - 0.0 % CPU in the radio threads at idle.
+  - First fill ~10–12 s from a cold start.
+- **Fixed:**
+  - A radio started before the first library scan finished now retries by itself.
+  - A finished fetch returns its memory to the OS.
+- Per-PC RAM measurements of the old radio are discarded on upgrade.
+- **Tests:**
+  - 15 pipeline tests against a fake source, plus parser, pacing and migration tests.
+  - An end-to-end test for the late library.
+  - Live tests (`discovery_live`, ignored by default; see docs/TESTING-DISCOVERY.md).
+- **Not verified here:** resolving recommendations to Spotify tracks, which needs a
+  Premium sign-in.
+
 ## 0.12.0 — 2026-12-10 (panel layout; full Tidepool EQ)
 
 ### Changed — the look

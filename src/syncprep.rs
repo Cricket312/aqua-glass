@@ -139,7 +139,7 @@ mod tests {
         let mut a = Config::default();
         a.appearance.theme = "Seafoam".into();
         a.audio.device = "Speakers (Realtek(R) Audio)".into();
-        a.radio.strength = aqua_core::prefs::Strength::DeepDiscovery;
+        a.radio.discovery_strength = Some(85);
         a.radio.target = 20;
         a.set("radio_stay_close", true);
         a.playback.fade_ms = 3000;
@@ -153,7 +153,7 @@ mod tests {
         b.audio.device = "Phone speaker".into();
         apply_settings_state(&mut b, &back, &SyncPrefs::default());
         assert_eq!(b.audio.device, "Phone speaker", "device-specific setting untouched");
-        assert_eq!(b.radio.strength, aqua_core::prefs::Strength::DeepDiscovery);
+        assert_eq!(b.radio.strength_pct(), 85);
         assert_eq!(b.radio.target, 20);
         assert!(b.on("radio_stay_close"));
         assert_eq!(b.playback.fade_ms, 3000);

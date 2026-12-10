@@ -44,6 +44,7 @@ pub mod icon {
     pub fn QUICK() -> &'static str { pick("⚡", "⚡", "Quick") }
     pub fn SYNC() -> &'static str { pick("🔄", "⟲", "Sync") }
     pub fn EXTERNAL() -> &'static str { pick("↗", "↗", "Open") }
+    pub fn RADIO() -> &'static str { pick("📻", "◎", "Radio") }
 }
 
 pub fn provider_color(p: ProviderKind) -> Color32 {
