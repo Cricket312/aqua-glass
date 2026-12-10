@@ -385,3 +385,33 @@ What this shows:
   `similarity radio: added 11 recommendations (15 upcoming, 26 generated in total)`.
 * **Not measured:** GPU memory (llvmpipe has none separate), Spotify Soloist (these runs
   use local files, no helper process), and Windows.
+
+## v0.12.0 — panel layout (the new default look)
+
+`bench/essential_bench.py` was run on the build before the redesign (0.11 plus the Tidepool
+EQ editor) and on the release build:
+- the same 40 FLACs with covers, settings and procedure as the v0.10.0 section;
+- 2 runs per mode, plus the browse scenario;
+- audio playing in every sample.
+
+Raw data: `bench/results-before-panels-linux-dev.json` and
+`bench/results-panels-linux-dev.json`.
+
+| | Before (classic frame) | After (panel layout) |
+|---|---|---|
+| Landscape, private working set | 45.65 MB | 45.84 MB |
+| Portrait, private working set | 44.92 MB | 44.95 MB |
+| Essential Mode, private working set | 42.86 MB | 42.84 MB |
+| Albums page full of covers | 50.35 MB | **48.48 MB** |
+| Landscape CPU (% of one core, playing) | 7.1 | 8.5 |
+
+* **Memory: unchanged** (+0.2 MB on Now Playing). It's lower on a page of covers, where the
+  sidebar's library list replaces the classic sidebar and the covers are shared 128 px
+  thumbnails.
+* **CPU: about +1.5–2 points of one core while playing,** in this environment's software
+  renderer (llvmpipe), where every blended pixel costs CPU.
+  * Bisected in interleaved runs: most of it is the page colour wash, and the frame rate is
+    unchanged (3 frames a second while playing).
+  * The wash is therefore the optional "Page Colour Wash" feature (off in the Minimal
+    preset).
+  * With a GPU on Windows, pixel blending runs on the GPU, but that hasn't been measured.

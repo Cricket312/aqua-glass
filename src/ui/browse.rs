@@ -8,7 +8,7 @@ use crate::config::ProviderKind;
 use crate::library::LIKED_ID;
 use crate::model::*;
 use crate::util::fmt_ms;
-use eframe::egui::{self, RichText, Ui};
+use eframe::egui::{self, Color32, RichText, Ui};
 
 /// A card on the Home/Discover pages and what activating it does.
 #[derive(Clone)]
@@ -44,6 +44,62 @@ fn run(app: &mut AquaApp, a: CardAct) {
                 app.toast("Similarity Radio is off — playing just this song.", false);
             }
         }
+    }
+}
+
+/// Panel layout's quick-access grid: wide tiles with the artwork on the left and
+/// the name in bold, 4 per row on wide windows, 2 otherwise; a play button on hover.
+fn shortcut_tiles(app: &mut AquaApp, ui: &mut Ui, tiles: &[CardData]) {
+    let v = ui.visuals().clone();
+    let accent = app.accent();
+    let cols = if ui.available_width() >= 900.0 { 4 } else { 2 };
+    let gap = 10.0;
+    // 12 px clear of the floating scroll bar
+    let w = ((ui.available_width() - 12.0 - gap * (cols as f32 - 1.0)) / cols as f32).floor();
+    let h = 64.0;
+    let mut act = None;
+    for row in tiles.chunks(cols) {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = gap;
+            for t in row {
+                let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, h), egui::Sense::click());
+                let hov = resp.hovered();
+                ui.painter().rect_filled(rect, 6, if hov { v.widgets.hovered.bg_fill } else { v.widgets.inactive.bg_fill });
+                let ar = egui::Rect::from_min_size(rect.min, egui::vec2(h, h));
+                let tex = if app.cfg.active("artwork_in_lists") && !t.art.is_empty() { app.artwork.lock().unwrap().get(&t.art, Kind::Thumb) } else { None };
+                match tex {
+                    Some(tx) => {
+                        egui::Image::new(egui::load::SizedTexture::new(tx.id(), ar.size())).corner_radius(egui::CornerRadius { nw: 6, sw: 6, ne: 0, se: 0 }).paint_at(ui, ar);
+                    }
+                    None => {
+                        ui.painter().rect_filled(ar, egui::CornerRadius { nw: 6, sw: 6, ne: 0, se: 0 }, v.widgets.active.bg_fill);
+                        ui.painter().text(ar.center(), egui::Align2::CENTER_CENTER, icon::NOW(), egui::FontId::proportional(20.0), v.weak_text_color());
+                    }
+                }
+                let tx = ar.right() + 12.0;
+                let right = if hov { rect.right() - 52.0 } else { rect.right() - 10.0 };
+                let clip = ui.painter().with_clip_rect(egui::Rect::from_min_max(egui::pos2(tx, rect.top()), egui::pos2(right, rect.bottom())));
+                let g = ui.painter().layout_no_wrap(t.title.clone(), egui::FontId::proportional(14.5), v.strong_text_color());
+                let y = rect.center().y - g.size().y / 2.0;
+                clip.galley(egui::pos2(tx, y), g.clone(), v.strong_text_color());
+                clip.galley(egui::pos2(tx + 0.5, y), g, v.strong_text_color()); // bold
+                let mut play = false;
+                if hov {
+                    let c = egui::pos2(rect.right() - 28.0, rect.center().y);
+                    let pr = ui.interact(egui::Rect::from_center_size(c, egui::vec2(34.0, 34.0)), resp.id.with("play"), egui::Sense::click());
+                    ui.painter().circle_filled(c, 16.0, if pr.hovered() { widgets::lerp_color(accent, Color32::WHITE, 0.15) } else { accent });
+                    widgets::paint_transport(ui.painter(), c, 12.0, widgets::Transport::Play, v.extreme_bg_color);
+                    play = pr.clicked();
+                }
+                if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() || play {
+                    act = Some(t.open.clone());
+                }
+            }
+        });
+        ui.add_space(gap - ui.spacing().item_spacing.y);
+    }
+    if let Some(a) = act {
+        run(app, a);
     }
 }
 
@@ -249,7 +305,21 @@ pub fn home(app: &mut AquaApp, ui: &mut Ui) {
                 featured.push(Featured { kind: "YOUR TOP MIX", title: format!("{a} Mix"), desc: "Similarity Radio from the artist you play most.".into(), art: t.artwork_url.clone(), open: CardAct::Radio(t.clone()), play: Some(CardAct::Radio(t.clone())), playlist: None });
             }
         }
-        if !featured.is_empty() {
+        let panels = ui.ctx().data(|d| d.get_temp::<bool>(egui::Id::new("aqua-panels"))).unwrap_or(false);
+        if panels {
+            // panel layout: quick-access tiles (your playlists, albums, recent songs)
+            let mut tiles: Vec<CardData> = fav.iter().take(4).map(pl_card).collect();
+            tiles.extend(albums.iter().take(8usize.saturating_sub(tiles.len())).map(|a| CardData { shape: widgets::CardShape::Square, art: a.artwork_url.clone(), title: a.name.clone(), sub: String::new(), provider: Some(a.provider), open: CardAct::OpenAlbum(a.clone()), play: None }));
+            if tiles.len() < 8 {
+                for t in recent.iter().take(8 - tiles.len()) {
+                    tiles.push(CardData { shape: widgets::CardShape::Square, art: t.artwork_url.clone(), title: t.title.clone(), sub: String::new(), provider: Some(t.provider), open: CardAct::PlayTracks(vec![t.clone()], 0), play: None });
+                }
+            }
+            if !tiles.is_empty() {
+                ui.add_space(14.0);
+                shortcut_tiles(app, ui, &tiles);
+            }
+        } else if !featured.is_empty() {
             ui.add_space(12.0);
             featured_banner(app, ui, &featured);
         }

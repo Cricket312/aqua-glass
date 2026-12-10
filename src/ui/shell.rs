@@ -18,20 +18,38 @@ pub fn shell(app: &mut AquaApp, ui: &mut Ui) {
     let a = if app.cfg.active("translucent_panels") || app.cfg.active("window_backdrop") { theme.panel_alpha } else if app.cfg.active("bg_gradient") { 0.9 } else { 1.0 };
     let sidebar_fill = if custom { crate::theme::ca(theme.sidebar, a) } else { ui.visuals().panel_fill };
     let border = ui.visuals().widgets.noninteractive.bg_stroke.color;
+    // panel layout: rounded panels floating on the window background
+    let panels = custom && theme.panels;
+    ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("aqua-panels"), panels));
+    let window_bg = crate::theme::c(theme.background);
+    let panel_fill = crate::theme::ca(theme.panel, a);
+    // (the window background between the panels is the frame's clear colour —
+    // see `clear_color` — so it costs no extra full-window fill)
     let bar_h = match app.cfg.appearance.player_bar_layout {
         PlayerBarLayout::Compact => 64.0,
         _ => app.cfg.appearance.player_bar_height.clamp(70.0, 110.0).max(84.0),
     };
-    egui::Panel::bottom("player_bar")
-        .exact_size(bar_h)
-        .frame(egui::Frame::new().fill(sidebar_fill).stroke(egui::Stroke::new(1.0, border)).inner_margin(egui::Margin::symmetric(18, 8)))
-        .show(ui, |ui| player_bar(app, ui));
+    let bar_frame = if panels {
+        egui::Frame::new().fill(if app.bg.active { window_bg.gamma_multiply(0.85) } else { window_bg }).inner_margin(egui::Margin::symmetric(14, 8))
+    } else {
+        egui::Frame::new().fill(sidebar_fill).stroke(egui::Stroke::new(1.0, border)).inner_margin(egui::Margin::symmetric(18, 8))
+    };
+    egui::Panel::bottom("player_bar").exact_size(bar_h).show_separator_line(false).frame(bar_frame).show(ui, |ui| player_bar(app, ui));
     let collapsed = app.cfg.general.sidebar_collapsed;
-    let side = egui::Panel::left("sidebar")
-        .resizable(!collapsed)
-        .exact_size(if collapsed { 68.0 } else { app.cfg.general.sidebar_width.max(200.0) })
-        .frame(egui::Frame::new().fill(sidebar_fill).stroke(egui::Stroke::new(1.0, border.gamma_multiply(0.6))).inner_margin(egui::Margin::symmetric(if collapsed { 10 } else { 14 }, 14)))
-        .show(ui, |ui| sidebar(app, ui, collapsed));
+    let side = if panels {
+        egui::Panel::left("sidebar")
+            .resizable(!collapsed)
+            .show_separator_line(false)
+            .exact_size(if collapsed { 84.0 } else { app.cfg.general.sidebar_width.max(240.0) })
+            .frame(egui::Frame::new().inner_margin(egui::Margin { left: 8, right: 0, top: 8, bottom: 0 }))
+            .show(ui, |ui| sidebar_panels(app, ui, collapsed, crate::theme::ca(theme.sidebar, a)))
+    } else {
+        egui::Panel::left("sidebar")
+            .resizable(!collapsed)
+            .exact_size(if collapsed { 68.0 } else { app.cfg.general.sidebar_width.max(200.0) })
+            .frame(egui::Frame::new().fill(sidebar_fill).stroke(egui::Stroke::new(1.0, border.gamma_multiply(0.6))).inner_margin(egui::Margin::symmetric(if collapsed { 10 } else { 14 }, 14)))
+            .show(ui, |ui| sidebar(app, ui, collapsed))
+    };
     if !collapsed {
         // Remember a width the user dragged to. Measured from the panel's own outer
         // rect — the same quantity `exact_size` sets — and compared after clamping:
@@ -49,19 +67,32 @@ pub fn shell(app: &mut AquaApp, ui: &mut Ui) {
             .default_size(340.0)
             .size_range(280.0..=480.0)
             .show_separator_line(false)
-            .frame(egui::Frame::new().inner_margin(egui::Margin { left: 4, right: 14, top: 14, bottom: 12 }))
+            .frame(egui::Frame::new().inner_margin(if panels { egui::Margin { left: 0, right: 8, top: 8, bottom: 0 } } else { egui::Margin { left: 4, right: 14, top: 14, bottom: 12 } }))
             .show(ui, |ui| {
                 let fill = if custom { crate::theme::ca(theme.panel, a) } else { ui.visuals().faint_bg_color };
-                egui::Frame::new().fill(fill).stroke(egui::Stroke::new(1.0, border)).corner_radius(14).inner_margin(egui::Margin::same(14)).show(ui, |ui| {
+                let stroke = if panels { egui::Stroke::NONE } else { egui::Stroke::new(1.0, border) };
+                egui::Frame::new().fill(fill).stroke(stroke).corner_radius(if panels { 10 } else { 14 }).inner_margin(egui::Margin::same(14)).show(ui, |ui| {
                     ui.set_min_height(ui.available_height());
                     right_panel(app, ui)
                 });
             });
     }
     let central_fill = if app.bg.active { Color32::TRANSPARENT } else { ui.visuals().extreme_bg_color };
-    egui::CentralPanel::default().frame(egui::Frame::new().fill(central_fill)).show(ui, |ui| {
+    let central = if panels {
+        egui::Frame::new().fill(if app.bg.active { panel_fill.gamma_multiply(0.92) } else { panel_fill }).corner_radius(10).outer_margin(egui::Margin { left: 8, right: 8, top: 8, bottom: 0 })
+    } else {
+        egui::Frame::new().fill(central_fill)
+    };
+    egui::CentralPanel::default().frame(central).show(ui, |ui| {
+        if panels && app.cfg.active("page_wash") {
+            // a soft wash of the accent (or the artwork's colour) at the top of the page
+            let r = ui.max_rect();
+            let top = egui::Rect::from_min_size(r.min, egui::vec2(r.width(), 240.0_f32.min(r.height())));
+            let tint = app.accent_override.map(crate::theme::c).unwrap_or_else(|| app.accent());
+            widgets::gradient_rounded_v(ui.painter(), top, 10.0, |t| tint.gamma_multiply(0.22 * (1.0 - t)));
+        }
         egui::Panel::top("top_bar").exact_size(60.0).show_separator_line(false).frame(egui::Frame::new().inner_margin(egui::Margin { left: 24, right: 24, top: 12, bottom: 6 })).show(ui, |ui| top_bar(app, ui));
-        egui::CentralPanel::default().frame(egui::Frame::new().inner_margin(egui::Margin { left: 28, right: 24, top: 2, bottom: 8 })).show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::new().inner_margin(egui::Margin { left: 28, right: if panels { 18 } else { 24 }, top: 2, bottom: 8 })).show(ui, |ui| {
             let page = app.page.clone();
             match page {
                 Page::Home => super::browse::home(app, ui),
@@ -197,6 +228,199 @@ fn sidebar(app: &mut AquaApp, ui: &mut Ui, collapsed: bool) {
     });
 }
 
+/// One row of the library list in the panel sidebar.
+struct LibRow {
+    art: String,
+    title: String,
+    sub: String,
+    page: Page,
+    round: bool,
+}
+
+/// Library filter chips (UI state only).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LibKind {
+    All,
+    Playlists,
+    Albums,
+    Artists,
+}
+
+/// Flat navigation row (panel layout): icon + bold label, white when active.
+fn nav_flat(app: &mut AquaApp, ui: &mut Ui, ic: &str, label: &str, page: Page, collapsed: bool) {
+    let active = app.page == page;
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 40.0), egui::Sense::click());
+    let v = ui.visuals().clone();
+    let col = if active || resp.hovered() { v.strong_text_color() } else { v.weak_text_color() };
+    let font = egui::FontId::proportional(if collapsed { 20.0 } else { 18.0 });
+    if collapsed {
+        ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, ic, font, col);
+    } else {
+        ui.painter().text(rect.left_center() + egui::vec2(10.0, 0.0), egui::Align2::LEFT_CENTER, ic, font, col);
+        let g = ui.painter().layout_no_wrap(label.to_string(), egui::FontId::proportional(15.5), col);
+        let pos = rect.left_center() + egui::vec2(46.0, -g.size().y / 2.0);
+        ui.painter().galley(pos, g, col);
+        if active {
+            // bold look: draw the label a second time half a pixel over
+            let g = ui.painter().layout_no_wrap(label.to_string(), egui::FontId::proportional(15.5), col);
+            ui.painter().galley(pos + egui::vec2(0.5, 0.0), g, col);
+        }
+    }
+    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+    let resp = if collapsed { resp.on_hover_text(label) } else { resp };
+    if resp.clicked() {
+        app.navigate(page);
+    }
+}
+
+/// The panel-layout sidebar: a small navigation panel, then "Your Library" —
+/// filter chips and a virtualised list of playlists, albums and artists (only
+/// visible rows exist and load artwork) — and the RAM card.
+fn sidebar_panels(app: &mut AquaApp, ui: &mut Ui, collapsed: bool, fill: Color32) {
+    let v = ui.visuals().clone();
+    let pad = if collapsed { 8 } else { 12 };
+    egui::Frame::new().fill(fill).corner_radius(10).inner_margin(egui::Margin::symmetric(pad, 10)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal(|ui| {
+            if !collapsed {
+                ui.label(RichText::new("💧").size(14.0).color(app.accent()));
+                ui.label(RichText::new("Aqua Glass").size(13.0).color(v.weak_text_color()));
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let t = if collapsed { "»" } else { "«" };
+                if ui.add(egui::Button::new(RichText::new(t).size(14.0).color(v.weak_text_color())).frame(false)).on_hover_text(if collapsed { "Expand sidebar" } else { "Collapse sidebar" }).clicked() {
+                    app.cfg.general.sidebar_collapsed = !collapsed;
+                    app.mark_dirty();
+                }
+                app_menu(app, ui);
+            });
+        });
+        nav_flat(app, ui, icon::HOME(), "Home", Page::Home, collapsed);
+        nav_flat(app, ui, icon::SEARCH(), "Search", Page::Search, collapsed);
+        nav_flat(app, ui, "📶", "Discover", Page::Discover, collapsed);
+    });
+    ui.add_space(8.0);
+    egui::Frame::new().fill(fill).corner_radius(10).inner_margin(egui::Margin { left: pad, right: pad, top: 10, bottom: 10 }).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.set_min_height(ui.available_height());
+        // header
+        let (hr, hresp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 36.0), egui::Sense::click());
+        let hcol = if hresp.hovered() || app.page == Page::Library { v.strong_text_color() } else { v.weak_text_color() };
+        if collapsed {
+            ui.painter().text(hr.center(), egui::Align2::CENTER_CENTER, icon::LIBRARY(), egui::FontId::proportional(20.0), hcol);
+        } else {
+            ui.painter().text(hr.left_center() + egui::vec2(10.0, 0.0), egui::Align2::LEFT_CENTER, icon::LIBRARY(), egui::FontId::proportional(18.0), hcol);
+            ui.painter().text(hr.left_center() + egui::vec2(46.0, 0.0), egui::Align2::LEFT_CENTER, "Your Library", egui::FontId::proportional(15.5), hcol);
+        }
+        if hresp.on_hover_text("Library").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+            app.navigate(Page::Library);
+        }
+        // chips
+        let kid = egui::Id::new("lib-kind");
+        let mut kind: LibKind = ui.data(|d| d.get_temp(kid)).unwrap_or(LibKind::All);
+        if !collapsed {
+            ui.add_space(4.0);
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                for (k, l) in [(LibKind::Playlists, "Playlists"), (LibKind::Albums, "Albums"), (LibKind::Artists, "Artists")] {
+                    let on = kind == k;
+                    let b = egui::Button::new(RichText::new(l).size(12.5).color(if on { v.extreme_bg_color } else { v.text_color() }))
+                        .fill(if on { v.strong_text_color() } else { v.widgets.inactive.bg_fill })
+                        .corner_radius(14)
+                        .min_size(egui::vec2(0.0, 26.0));
+                    if ui.add(b).clicked() {
+                        kind = if on { LibKind::All } else { k };
+                    }
+                }
+            });
+            ui.data_mut(|d| d.insert_temp(kid, kind));
+            ui.add_space(6.0);
+        }
+        // rows (cloned metadata only; artwork is requested for visible rows)
+        let mut rows: Vec<LibRow> = Vec::new();
+        if matches!(kind, LibKind::All | LibKind::Playlists) {
+            for p in super::pages::all_playlists(app) {
+                let sub = if p.is_liked { format!("Playlist · {} songs", p.track_count) } else { format!("Playlist · {}", if p.owner.is_empty() { p.provider.label().to_string() } else { p.owner.clone() }) };
+                rows.push(LibRow { art: p.artwork_url.clone(), title: p.name.clone(), sub, page: Page::Playlist(p.provider, p.id.clone()), round: false });
+            }
+        }
+        {
+            let lib = app.library.lock().unwrap();
+            if matches!(kind, LibKind::All | LibKind::Albums) {
+                for a in lib.libs.values().flat_map(|l| l.albums.iter()).filter(|a| app.filter.allows(a.provider)) {
+                    rows.push(LibRow { art: a.artwork_url.clone(), title: a.name.clone(), sub: format!("Album · {}", a.artists.join(", ")), page: Page::Album(a.clone()), round: false });
+                }
+            }
+            if matches!(kind, LibKind::All | LibKind::Artists) {
+                for a in lib.libs.values().flat_map(|l| l.artists.iter()).filter(|a| app.filter.allows(a.provider)) {
+                    rows.push(LibRow { art: a.artwork_url.clone(), title: a.name.clone(), sub: "Artist".into(), page: Page::Artist(a.clone()), round: true });
+                }
+            }
+        }
+        let thumbs = app.cfg.active("artwork_in_lists");
+        let row_h = if collapsed { 56.0 } else { 58.0 };
+        let ram_h = if collapsed { 52.0 } else { 74.0 };
+        let list_h = (ui.available_height() - ram_h).max(60.0);
+        let mut open = None;
+        ui.allocate_ui(egui::vec2(ui.available_width(), list_h), |ui| {
+            if rows.is_empty() && !collapsed {
+                ui.label(RichText::new("Your playlists, saved albums and followed artists appear here once Spotify is connected or local files are added.").size(12.5).color(v.weak_text_color()));
+                return;
+            }
+            egui::ScrollArea::vertical().id_salt("lib-list").auto_shrink([false, false]).show_rows(ui, row_h, rows.len(), |ui, range| {
+                for r in &rows[range] {
+                    let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), row_h), egui::Sense::click());
+                    let sel = app.page == r.page;
+                    if sel || resp.hovered() {
+                        ui.painter().rect_filled(rect, 6, if sel { v.widgets.active.bg_fill.gamma_multiply(0.8) } else { v.widgets.inactive.bg_fill.gamma_multiply(0.8) });
+                    }
+                    let art = row_h - 12.0;
+                    let ar = egui::Rect::from_min_size(rect.min + egui::vec2(if collapsed { (rect.width() - art) / 2.0 } else { 6.0 }, 6.0), egui::vec2(art, art));
+                    let rad = if r.round { (art / 2.0) as u8 } else { 5 };
+                    let tex = if thumbs && !r.art.is_empty() { app.artwork.lock().unwrap().get(&r.art, Kind::Thumb) } else { None };
+                    match tex {
+                        Some(t) => {
+                            egui::Image::new(egui::load::SizedTexture::new(t.id(), ar.size())).corner_radius(rad).paint_at(ui, ar);
+                        }
+                        None => {
+                            ui.painter().rect_filled(ar, rad, v.widgets.inactive.bg_fill);
+                            ui.painter().text(ar.center(), egui::Align2::CENTER_CENTER, if r.round { icon::ARTIST() } else { icon::NOW() }, egui::FontId::proportional(16.0), v.weak_text_color());
+                        }
+                    }
+                    if !collapsed {
+                        let tx = ar.right() + 10.0;
+                        let maxw = (rect.right() - tx - 6.0).max(20.0);
+                        let clip = ui.painter().with_clip_rect(egui::Rect::from_min_max(egui::pos2(tx, rect.top()), egui::pos2(tx + maxw, rect.bottom())));
+                        clip.text(egui::pos2(tx, rect.center().y - 9.0), egui::Align2::LEFT_CENTER, &r.title, egui::FontId::proportional(14.5), if sel { app.accent() } else { v.strong_text_color() });
+                        clip.text(egui::pos2(tx, rect.center().y + 10.0), egui::Align2::LEFT_CENTER, &r.sub, egui::FontId::proportional(12.5), v.weak_text_color());
+                    }
+                    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+                    let resp = if collapsed { resp.on_hover_text(&r.title) } else { resp };
+                    if resp.clicked() {
+                        open = Some(r.page.clone());
+                    }
+                }
+            });
+        });
+        if let Some(p) = open {
+            app.navigate(p);
+        }
+        ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
+            ram_card(app, ui, collapsed);
+            let jobs: Vec<super::jobs::JobInfo> = app.jobs.active.lock().unwrap().values().cloned().collect();
+            if let Some(j) = jobs.first() {
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    if !collapsed {
+                        ui.add(egui::Label::new(RichText::new(&j.label).small().weak()).truncate());
+                    }
+                });
+            }
+        });
+    });
+}
+
 fn app_menu(app: &mut AquaApp, ui: &mut Ui) {
     ui.menu_button(RichText::new("…").size(14.0).color(ui.visuals().weak_text_color()), |ui| {
         if ui.button("Settings   (Ctrl+,)").clicked() {
@@ -206,6 +430,12 @@ fn app_menu(app: &mut AquaApp, ui: &mut Ui) {
         if ui.button("Now Playing").clicked() {
             app.navigate(Page::NowPlaying);
             ui.close();
+        }
+        for (label, page) in [("Queue", Page::Queue), ("Playlist Transfer", Page::Transfer)] {
+            if ui.button(label).clicked() {
+                app.navigate(page);
+                ui.close();
+            }
         }
         if app.cfg.active("mini_player") && ui.button("Mini-player").clicked() {
             app.do_action(crate::shortcuts::Action::ToggleMiniPlayer, &ui.ctx().clone());
@@ -485,8 +715,10 @@ fn player_bar(app: &mut AquaApp, ui: &mut Ui) {
                 if widgets::transport_button(ui, widgets::Transport::Prev, 15.0, v.strong_text_color(), "Previous") {
                     app.engine.send(Cmd::Prev);
                 }
-                // seafoam circular play/pause with a dark glyph (no glow)
-                if widgets::play_button(ui, st.playing, accent, v.extreme_bg_color, "Play / Pause (Space)") {
+                // play/pause: white in the panel layout, seafoam in the classic one
+                let panels = ui.ctx().data(|d| d.get_temp::<bool>(egui::Id::new("aqua-panels"))).unwrap_or(false);
+                let fill = if panels { v.strong_text_color() } else { accent };
+                if widgets::play_button(ui, st.playing, fill, v.extreme_bg_color, "Play / Pause (Space)") {
                     app.engine.send(Cmd::Toggle);
                 }
                 if widgets::transport_button(ui, widgets::Transport::Next, 15.0, v.strong_text_color(), "Next") {

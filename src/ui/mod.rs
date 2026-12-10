@@ -1768,8 +1768,12 @@ impl eframe::App for AquaApp {
     }
 
     fn clear_color(&self, v: &egui::Visuals) -> [f32; 4] {
+        let t = self.current_theme();
         if self.cfg.active("window_backdrop") {
             [0.0, 0.0, 0.0, 0.0]
+        } else if self.cfg.active("custom_theme") && t.panels && !self.essential_active() {
+            // panel layout: the window colour between the panels
+            crate::theme::c(t.background).to_normalized_gamma_f32()
         } else {
             v.extreme_bg_color.to_normalized_gamma_f32()
         }

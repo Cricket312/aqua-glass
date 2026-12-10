@@ -431,6 +431,12 @@ fn themes(app: &mut AquaApp, ui: &mut Ui) {
             ui.selectable_value(&mut t.icon_style, IconStyle::Text, "Text");
         });
         ui.end_row();
+        ui.label("Frame");
+        ui.horizontal(|ui| {
+            ui.selectable_value(&mut t.panels, true, "Panels").on_hover_text("Sidebar, page and side panel float as rounded panels on the background colour, with your library listed in the sidebar");
+            ui.selectable_value(&mut t.panels, false, "Classic").on_hover_text("Edge-to-edge frame with a navigation sidebar");
+        });
+        ui.end_row();
     });
     if *t != before {
         t.validate();

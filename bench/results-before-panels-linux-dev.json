@@ -1,0 +1,198 @@
+{
+ "music": "40 FLACs with embedded 600x600 covers",
+ "settle_s": 20.0,
+ "sample_s": 10.0,
+ "runs": 2,
+ "results": [
+  {
+   "mode": "landscape",
+   "run": 0,
+   "private_ws_mb": 45.57,
+   "total_ws_mb": 131.28,
+   "private_bytes_mb": 169.51,
+   "threads": 19,
+   "cpu_pct_one_core": 6.85,
+   "audio_stream_active": true
+  },
+  {
+   "mode": "portrait",
+   "run": 0,
+   "private_ws_mb": 44.98,
+   "total_ws_mb": 127.82,
+   "private_bytes_mb": 169.06,
+   "threads": 19,
+   "cpu_pct_one_core": 2.88,
+   "audio_stream_active": true
+  },
+  {
+   "mode": "essential",
+   "run": 0,
+   "private_ws_mb": 42.89,
+   "total_ws_mb": 125.1,
+   "private_bytes_mb": 167.91,
+   "threads": 19,
+   "cpu_pct_one_core": 1.39,
+   "audio_stream_active": true
+  },
+  {
+   "mode": "landscape",
+   "run": 1,
+   "private_ws_mb": 45.73,
+   "total_ws_mb": 131.33,
+   "private_bytes_mb": 169.68,
+   "threads": 19,
+   "cpu_pct_one_core": 7.43,
+   "audio_stream_active": true
+  },
+  {
+   "mode": "portrait",
+   "run": 1,
+   "private_ws_mb": 44.86,
+   "total_ws_mb": 127.24,
+   "private_bytes_mb": 168.88,
+   "threads": 19,
+   "cpu_pct_one_core": 3.47,
+   "audio_stream_active": true
+  },
+  {
+   "mode": "essential",
+   "run": 1,
+   "private_ws_mb": 42.82,
+   "total_ws_mb": 124.91,
+   "private_bytes_mb": 169.32,
+   "threads": 19,
+   "cpu_pct_one_core": 1.29,
+   "audio_stream_active": true
+  }
+ ],
+ "summary": {
+  "landscape": {
+   "private_ws_mb": {
+    "mean": 45.65,
+    "min": 45.57,
+    "max": 45.73
+   },
+   "total_ws_mb": {
+    "mean": 131.31,
+    "min": 131.28,
+    "max": 131.33
+   },
+   "private_bytes_mb": {
+    "mean": 169.59,
+    "min": 169.51,
+    "max": 169.68
+   },
+   "cpu_pct_one_core": {
+    "mean": 7.14,
+    "min": 6.85,
+    "max": 7.43
+   },
+   "threads": {
+    "mean": 19,
+    "min": 19,
+    "max": 19
+   },
+   "all_runs_playing": true
+  },
+  "portrait": {
+   "private_ws_mb": {
+    "mean": 44.92,
+    "min": 44.86,
+    "max": 44.98
+   },
+   "total_ws_mb": {
+    "mean": 127.53,
+    "min": 127.24,
+    "max": 127.82
+   },
+   "private_bytes_mb": {
+    "mean": 168.97,
+    "min": 168.88,
+    "max": 169.06
+   },
+   "cpu_pct_one_core": {
+    "mean": 3.17,
+    "min": 2.88,
+    "max": 3.47
+   },
+   "threads": {
+    "mean": 19,
+    "min": 19,
+    "max": 19
+   },
+   "all_runs_playing": true
+  },
+  "essential": {
+   "private_ws_mb": {
+    "mean": 42.86,
+    "min": 42.82,
+    "max": 42.89
+   },
+   "total_ws_mb": {
+    "mean": 125.0,
+    "min": 124.91,
+    "max": 125.1
+   },
+   "private_bytes_mb": {
+    "mean": 168.62,
+    "min": 167.91,
+    "max": 169.32
+   },
+   "cpu_pct_one_core": {
+    "mean": 1.34,
+    "min": 1.29,
+    "max": 1.39
+   },
+   "threads": {
+    "mean": 19,
+    "min": 19,
+    "max": 19
+   },
+   "all_runs_playing": true
+  }
+ },
+ "browse": [
+  {
+   "run": 0,
+   "albums_page": {
+    "private_ws_mb": 50.27,
+    "total_ws_mb": 135.73,
+    "private_bytes_mb": 174.45,
+    "audio_stream_active": true
+   },
+   "essential": {
+    "private_ws_mb": 45.78,
+    "total_ws_mb": 127.77,
+    "private_bytes_mb": 174.22,
+    "audio_stream_active": true
+   },
+   "back_on_albums": {
+    "private_ws_mb": 51.48,
+    "total_ws_mb": 136.94,
+    "private_bytes_mb": 176.7,
+    "audio_stream_active": true
+   }
+  },
+  {
+   "run": 1,
+   "albums_page": {
+    "private_ws_mb": 50.43,
+    "total_ws_mb": 135.9,
+    "private_bytes_mb": 176.7,
+    "audio_stream_active": true
+   },
+   "essential": {
+    "private_ws_mb": 45.91,
+    "total_ws_mb": 127.91,
+    "private_bytes_mb": 176.0,
+    "audio_stream_active": true
+   },
+   "back_on_albums": {
+    "private_ws_mb": 51.62,
+    "total_ws_mb": 137.09,
+    "private_bytes_mb": 178.86,
+    "audio_stream_active": true
+   }
+  }
+ ]
+}

@@ -52,6 +52,12 @@ pub struct Theme {
     pub blur_intensity: f32,
     pub button_style: ButtonStyle,
     pub icon_style: IconStyle,
+    /// Panel layout: the sidebar, the page and the side panel float as rounded
+    /// panels on the (near-black) window background, with a library list in the
+    /// sidebar — the streaming-client look. Off: the classic edge-to-edge frame.
+    /// Theme files without it keep the classic frame.
+    #[serde(default)]
+    pub panels: bool,
 }
 
 impl Default for Theme {
@@ -60,6 +66,8 @@ impl Default for Theme {
     }
 }
 
+/// The default: panel layout on a near-black window, panels with a faint aqua
+/// tint, seafoam kept as the accent (only on active controls and progress).
 fn aqua_default() -> Theme {
     Theme {
         name: "Aqua Glass Default".into(),
@@ -67,13 +75,14 @@ fn aqua_default() -> Theme {
         accent: [0x62, 0xD6, 0xB2],      // seafoam
         accent2: [0x36, 0xB8, 0xAC],     // aqua
         accent_hover: [0x85, 0xE5, 0xC8],
-        background: [0x0B, 0x15, 0x17],
-        sidebar: [0x10, 0x1D, 0x1F],
-        panel: [0x17, 0x27, 0x29],       // cards and panels
-        surface: [0x20, 0x34, 0x36],     // elevated surfaces
-        text: [0xF0, 0xF7, 0xF5],
-        text_dim: [0x9B, 0xAE, 0xAA],
-        border: [0x29, 0x40, 0x3F],
+        background: [0x03, 0x06, 0x07],  // window, between the panels
+        sidebar: [0x0F, 0x15, 0x16],     // sidebar panels
+        panel: [0x0F, 0x15, 0x16],       // page and side panel
+        surface: [0x1A, 0x22, 0x23],     // cards, rows, inputs
+        text: [0xF2, 0xF7, 0xF5],
+        text_dim: [0xA2, 0xB0, 0xAD],
+        border: [0x22, 0x2D, 0x2E],
+        panels: true,
         panel_alpha: 0.92,
         rounding: 8.0,
         spacing: 8.0,
@@ -89,10 +98,27 @@ fn aqua_default() -> Theme {
     }
 }
 
+/// The pre-0.12 default: edge-to-edge frame, deep-teal palette.
+fn aqua_classic() -> Theme {
+    Theme {
+        name: "Aqua Glass Classic".into(),
+        background: [0x0B, 0x15, 0x17],
+        sidebar: [0x10, 0x1D, 0x1F],
+        panel: [0x17, 0x27, 0x29],
+        surface: [0x20, 0x34, 0x36],
+        text: [0xF0, 0xF7, 0xF5],
+        text_dim: [0x9B, 0xAE, 0xAA],
+        border: [0x29, 0x40, 0x3F],
+        panels: false,
+        ..aqua_default()
+    }
+}
+
 pub fn builtin_themes() -> Vec<Theme> {
     let base = aqua_default();
     let mut v = vec![
         base.clone(),
+        aqua_classic(),
         Theme {
             name: "Midnight Aqua".into(),
             accent: [45, 212, 191],

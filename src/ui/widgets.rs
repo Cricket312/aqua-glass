@@ -271,6 +271,7 @@ pub fn section_header(ui: &mut Ui, title: &str, show_all: bool) -> bool {
         ui.label(RichText::new(title).strong().size(19.0));
         if show_all {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.add_space(12.0); // clear of the floating scroll bar
                 clicked = ui.add(egui::Label::new(RichText::new("Show all").small().strong().color(ui.visuals().weak_text_color())).sense(egui::Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand).clicked();
             });
         }
@@ -383,6 +384,27 @@ pub fn gradient_rounded(p: &egui::Painter, rect: egui::Rect, radius: f32, color_
         mesh.add_triangle(0, 1 + i, 1 + (i + 1) % n);
     }
     // left/right halves: add strips through the vertical centre line for a smoother ramp
+    p.add(egui::Shape::mesh(mesh));
+}
+
+/// Fill a rounded rectangle with a vertical gradient (`color_at(t)`, t = 0 top ..
+/// 1 bottom). A fan from the centre interpolates a linear ramp exactly.
+pub fn gradient_rounded_v(p: &egui::Painter, rect: egui::Rect, radius: f32, color_at: impl Fn(f32) -> Color32) {
+    let mut pts = Vec::new();
+    egui::epaint::tessellator::path::rounded_rectangle(&mut pts, egui::epaint::RoundedRect::new(rect, radius));
+    if pts.len() < 3 {
+        return;
+    }
+    let ty = |y: f32| ((y - rect.top()) / rect.height().max(1.0)).clamp(0.0, 1.0);
+    let mut mesh = egui::Mesh::default();
+    mesh.colored_vertex(rect.center(), color_at(0.5));
+    for q in &pts {
+        mesh.colored_vertex(*q, color_at(ty(q.y)));
+    }
+    let n = pts.len() as u32;
+    for i in 0..n {
+        mesh.add_triangle(0, 1 + i, 1 + (i + 1) % n);
+    }
     p.add(egui::Shape::mesh(mesh));
 }
 

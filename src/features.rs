@@ -195,6 +195,8 @@ pub static FEATURES: &[FeatureDef] = &[
         "Highlight rows and buttons under the mouse pointer.", "hover"),
     f!("shadows", "Window & Popup Shadows", Appearance, Low, (0.0, 1.0), ["custom_theme"], true, [false, false, true, true],
         "Soft shadows under popups and menus.", "shadow"),
+    f!("page_wash", "Page Colour Wash", Appearance, Low, (0.0, 0.1), ["custom_theme"], true, [false, true, true, true],
+        "Panel layout: a soft wash of the accent (or the artwork's colour) at the top of each page. No memory to speak of; it's one more blended layer per redraw, which costs a little CPU with software rendering.", "gradient wash header colour panels"),
     f!("translucent_panels", "Translucent Panels", Appearance, Low, (0.0, 1.0), ["custom_theme"], true, [false, false, true, true],
         "Draw the sidebar and player bar semi-transparent so backgrounds show through (glass look).", "glass transparency frosted"),
     f!("window_backdrop", "Windows 11 Acrylic Backdrop", Appearance, Moderate, (2.0, 12.0), ["translucent_panels"], true, [false, false, false, true],

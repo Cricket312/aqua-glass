@@ -62,6 +62,7 @@ preset applies.
 | `animations` | Interface Animations | LOW | +0–1 MB |  | ✔ |  | ✔ | ✔ | ✔ |
 | `hover_effects` | Hover Highlights | LOW | +0–0.5 MB | `custom_theme` | ✔ |  | ✔ | ✔ | ✔ |
 | `shadows` | Window & Popup Shadows | LOW | +0–1 MB | `custom_theme` | ✔ |  |  | ✔ | ✔ |
+| `page_wash` | Page Colour Wash | LOW | +0–0.1 MB | `custom_theme` | ✔ |  | ✔ | ✔ | ✔ |
 | `translucent_panels` | Translucent Panels | LOW | +0–1 MB | `custom_theme` | ✔ |  |  | ✔ | ✔ |
 | `window_backdrop` | Windows 11 Acrylic Backdrop | MODERATE | +2–12 MB | `translucent_panels` | ✔ |  |  |  | ✔ |
 | `custom_font` | Custom Font | MODERATE | +0.5–15 MB |  | ✔ |  |  | ✔ | ✔ |

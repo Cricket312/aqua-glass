@@ -1,5 +1,55 @@
 # Changelog
 
+## 0.12.0 — 2026-12-10 (panel layout; full Tidepool EQ)
+
+### Changed — the look
+- **New default: panel layout.**
+  - Rounded panels float on a near-black window:
+    - a sidebar with Home / Search / Discover;
+    - **Your Library**: playlists, saved albums and followed artists with covers, chips to
+      filter them, and a virtualised list;
+    - the page, with a soft accent wash at the top;
+    - the right panel.
+  - A black player bar with a white play button.
+  - Home starts with quick-access tiles (art + name, play on hover) instead of the
+    featured banner.
+  - Seafoam stays the accent.
+  - Theme token `panels`; the previous look is the built-in **Aqua Glass Classic** theme,
+    and the theme editor has Panels / Classic. Theme files without the token keep the
+    classic frame.
+  - Queue and Playlist Transfer are in the "…" menu (also the player bar / Library).
+- New optional feature **Page Colour Wash** (RAM: low), on in Balanced and above.
+- The window background between panels is the frame's clear colour (no extra full-window
+  fill).
+- "Show all" and the tile grid stay clear of the floating scroll bar.
+- **Measured** (docs/BENCHMARKS.md):
+  - private working set unchanged (45.8 vs 45.7 MB);
+  - lower on a page of covers (48.5 vs 50.4 MB);
+  - Essential Mode unchanged;
+  - about +1.5–2 points of one core while playing with software rendering, mostly the wash.
+
+### Tidepool (for Tidepool 0.1 with per-app access)
+- **Per-app access:** Aqua Glass reads Tidepool's `access` event.
+  - With **"its own channel"** it uses the input Tidepool assigned (an App capture of
+    `aqua-glass` or a cable) and never tries to add cables or inputs.
+  - With **full control** the automatic setup still works.
+  - Waiting / watch-only / blocked are explained in Settings.
+  - Channels can be inputs or outputs.
+- **Full parametric EQ of the channel** in Settings › Audio › Tidepool:
+  - a response curve computed exactly like Tidepool's filters, including the graphic EQ;
+  - draggable bands (frequency/gain), wheel for Q, click to add;
+  - per band: on/off, type (bell, low/high shelf, low/high-pass, band-pass, notch,
+    all-pass), frequency, gain, Q;
+  - Flat, and the EQ on/off;
+  - edits go out as `set_eq_band` (at most ~30 a second while dragging, identical ones
+    skipped).
+- **Channel effects** on/off (`set_effect_enabled`).
+- **Bass Boost** now drives parametric band 12 (a 120 Hz shelf) instead of band 1, so it
+  never overwrites your own bands.
+- **Fake-engine tests:** access levels, the assigned channel, refusals outside it, a full
+  band edit and the curve, plus tests of the filter maths against textbook values (−3 dB
+  Butterworth corner, notch, flat all-pass, …).
+
 ## 0.11.0 — 2026-12-02 (Tidepool integration)
 
 ### Added

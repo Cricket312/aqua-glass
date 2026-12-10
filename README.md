@@ -289,6 +289,26 @@ choose; recordings are never swapped silently.
   they work system-wide; macro pads that send key combinations (e.g. F13–F24) work as-is.
   Hardware media keys and the Windows media flyout work via "Windows Media Controls".
 
+### The look
+
+The default theme uses a **panel layout**:
+* a near-black window with rounded panels;
+* a sidebar with Home, Search and Discover, and **Your Library** (your playlists, saved
+  albums and followed artists with their covers, filtered by Playlists / Albums / Artists);
+* a page with a soft wash of the accent (or the artwork's colour) at the top;
+* a black player bar with a white play button.
+
+Home starts with quick-access tiles of your playlists and albums. Seafoam stays the
+accent, used for active things, progress and play buttons on covers.
+
+* **Classic frame:** choose the **Aqua Glass Classic** theme to get the previous
+  edge-to-edge frame back. In the theme editor, any theme can use Panels or Classic.
+* **Optional wash:** the colour wash is its own feature, "Page Colour Wash" (Settings ›
+  Appearance).
+* **Library list:** only the rows you can see exist and load artwork.
+* **Same memory:** it uses the same memory as before (see
+  [docs/BENCHMARKS.md](docs/BENCHMARKS.md)).
+
 ### Essential Mode
 
 For gaming, working or listening for hours with nothing else on screen. Essential Mode
@@ -329,37 +349,48 @@ from about 600 px wide everything sits in one row.
 
 ### Tidepool (your audio mixer)
 
-If you use [Tidepool](https://github.com/Cricket312/tidepool), Aqua Glass can have its own
-channel in your mix. Turn on Settings › Audio › **Tidepool** (off by default; Aqua Glass
-then connects whenever Tidepool is running) and click **Set up the Aqua Glass channel**.
+If you use [Tidepool](https://github.com/Cricket312/tidepool), Aqua Glass gets its own
+channel in your mix and controls it from Settings › Audio › **Tidepool**: level, mute, a
+**full parametric EQ** and the channel's effects. Turn the switch on (it's off by default);
+Aqua Glass then connects whenever Tidepool is running.
 
-Setup adds, in your Tidepool mix:
-* a virtual cable called **Aqua Glass** (Windows: "Speakers (Aqua Glass)");
-* a strip called **Aqua Glass** that hears the cable, routed to your main output bus.
+**Giving Aqua Glass its channel.** Tidepool asks you once what Aqua Glass may do.
+* **"Only <its input>" / "Its own channel"** (recommended):
+  1. In Tidepool, add an input whose source is **App › `aqua-glass`** (the program's name),
+     or a virtual cable Aqua Glass plays into.
+  2. When Aqua Glass connects, Tidepool offers "Only that input"; choose it.
+  3. Aqua Glass then changes that channel and nothing else in your mix.
+* **Full control:** Aqua Glass can also set the channel up itself. "Set up the Aqua Glass
+  channel" adds an **Aqua Glass** cable and input, routed to your main output, and plays
+  into the cable. Spotify Soloist is moved there too, which Tidepool asks you to allow.
+* **Watch only / blocked:** Aqua Glass says so and changes nothing.
 
-Your other strips, buses and cables aren't touched, and running setup again reuses what's
-there. Aqua Glass then plays into the cable, and **Spotify Soloist is moved there too**
-(through Tidepool's per-app device setting, which Tidepool asks you to allow once). So
-everything Aqua Glass plays arrives on that one channel, and you can route, record or add
-effects to it in Tidepool like any other strip.
+An App-capture input hears Aqua Glass wherever it plays, Spotify Soloist included (Aqua
+Glass starts it). Tidepool notes that the app is then also still heard on its own output,
+so set Aqua Glass's output to a device you don't listen to, or use a cable.
 
-From Aqua Glass you can also:
-* set the channel's level and mute;
-* switch on **Apply the EQ, bass boost, pre-amp and balance in Tidepool**.
+**The channel EQ** (applied in Tidepool, to Aqua Glass's audio only):
+* A response curve of everything the channel's EQs do: its 12-band parametric EQ, plus
+  the graphic EQ if it has one. The curve is computed with Tidepool's own filter maths, so
+  what you see is what's applied.
+* Drag a band to move its frequency and gain, use the wheel over it for Q, and click empty
+  space to add a band.
+* Each band has a type (bell, low/high shelf, low/high-pass, band-pass, notch, all-pass),
+  frequency, gain and Q, and can be switched off. **Flat** clears bands 1–11.
+* **Apply this page's EQ, bass boost, pre-amp and balance in Tidepool** lets the usual
+  Equalizer page drive the channel:
+  * the 10 bands drive its graphic EQ;
+  * Bass Boost becomes band 12, a 120 Hz shelf, so it never touches your parametric bands;
+  * pre-amp and balance drive its gain and pan.
 
-With that switch on, the Equalizer page drives the channel's graphic EQ (the same 10
-bands), a 120 Hz low shelf, its gain and balance. **This is how the EQ reaches Spotify
-songs played by Soloist.** Aqua Glass's own processing stays flat meanwhile, so nothing is
-applied twice. If Tidepool closes, Aqua Glass processes local files itself again.
-
-Turning "Play through the Aqua Glass channel" off puts Aqua Glass back on its previous
-output device and Soloist back on the Windows default. Nothing is deleted from your mix.
+  This is how the EQ reaches Spotify songs played by Soloist. Aqua Glass's own processing
+  stays flat meanwhile, and takes over again if Tidepool closes.
+* **Channel effects:** every effect in the channel's chain can be switched on and off;
+  their settings are in Tidepool.
 
 **Requirements:**
-* Tidepool's virtual cables, which need usbip-win2. Without them Aqua Glass tells you why
-  it can't set up the channel.
-* Both apps running as the same Windows user. Tidepool only accepts local clients of that
-  user.
+* Both apps running as the same Windows user.
+* For cables, Tidepool's usbip-win2. App capture needs nothing extra.
 
 ### Artist pages
 

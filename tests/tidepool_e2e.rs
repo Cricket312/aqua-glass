@@ -17,6 +17,8 @@ struct Engine {
     rev: u64,
     log: Vec<Value>,
     app_devices: Vec<(u64, Option<String>)>,
+    /// Sent after hello (None: an engine from before per-app access).
+    access: Option<Value>,
 }
 
 impl Engine {
@@ -76,6 +78,30 @@ impl Engine {
                     None => fx.push(e),
                 }
             }
+            "set_eq_band" | "set_eq_enabled" => {
+                // the chain's first EQ, added if missing (Tidepool's reducer)
+                let sid = c["target"]["id"].as_u64().unwrap();
+                let new_id = self.id() + 200;
+                let s = self.strip(sid);
+                let fx = s["effects"].as_array_mut().unwrap();
+                if !fx.iter().any(|e| e["type"] == "eq") {
+                    fx.push(json!({"id": new_id, "enabled": true, "type": "eq", "bands": []}));
+                }
+                let e = fx.iter_mut().find(|e| e["type"] == "eq").unwrap();
+                if c["cmd"] == "set_eq_enabled" {
+                    e["enabled"] = c["on"].clone();
+                } else {
+                    let i = c["index"].as_u64().unwrap() as usize;
+                    if i >= 12 {
+                        return Err("band index out of range".into());
+                    }
+                    let bands = e["bands"].as_array_mut().unwrap();
+                    while bands.len() <= i {
+                        bands.push(json!({"enabled": false, "kind": "peak", "freq": 1000.0, "gain_db": 0.0, "q": 0.707}));
+                    }
+                    bands[i] = c["band"].clone();
+                }
+            }
             "set_effect_enabled" | "set_effect_param" => {
                 let sid = c["target"]["id"].as_u64().unwrap();
                 let eid = c["effect"].as_u64().unwrap();
@@ -99,10 +125,25 @@ fn serve(eng: Arc<Mutex<Engine>>, s: TcpStream) {
         let _ = w.write_all(format!("{v}\n").as_bytes());
     };
     send(&mut w, json!({"ev": "hello", "server": "tidepool-engine", "protocol": 2, "version": "0.1.0"}));
+    let access = eng.lock().unwrap().access.clone();
+    if let Some(a) = &access {
+        send(&mut w, json!({"ev": "access", "access": a}));
+    }
     for line in BufReader::new(s).lines() {
         let Ok(line) = line else { break };
         let req: Value = serde_json::from_str(&line).unwrap();
         let mut e = eng.lock().unwrap();
+        // limited apps: Tidepool refuses what they may not do
+        if let (Some(a), "command") = (&e.access, req["op"].as_str().unwrap()) {
+            let c = &req["command"];
+            let own = a["targets"].as_array().map(|t| t.iter().filter_map(|t| t["id"].as_u64()).collect::<Vec<_>>()).unwrap_or_default();
+            let tgt = c["target"]["id"].as_u64().or(c["strip"].as_u64());
+            let allowed = a["level"] == "full" || (a["level"] == "channels" && tgt.is_some_and(|t| own.contains(&t)));
+            if !allowed {
+                send(&mut w, json!({"ev": "error", "message": "this app may only change its own channels"}));
+                continue;
+            }
+        }
         match req["op"].as_str().unwrap() {
             "hello" => assert_eq!(req["client"], "aqua-glass"),
             "get_state" => {
@@ -127,7 +168,11 @@ fn serve(eng: Arc<Mutex<Engine>>, s: TcpStream) {
 }
 
 fn start(cables_available: bool) -> (Arc<Mutex<Engine>>, Client) {
-    let eng = Arc::new(Mutex::new(Engine::new(cables_available)));
+    start_with(Engine::new(cables_available))
+}
+
+fn start_with(engine: Engine) -> (Arc<Mutex<Engine>>, Client) {
+    let eng = Arc::new(Mutex::new(engine));
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = l.local_addr().unwrap();
     let e2 = eng.clone();
@@ -224,8 +269,9 @@ fn eq_bass_preamp_balance_are_applied_to_the_channel_strip() {
     assert_eq!(geq["enabled"], json!(true));
     assert_eq!((geq["g1"].as_f64(), geq["g2"].as_f64(), geq["g4"].as_f64()), (Some(5.0), Some(4.0), Some(1.5)));
     let eq = fx.iter().find(|e| e["type"] == "eq").unwrap();
-    assert_eq!((eq["b1.kind"].as_f64(), eq["b1.freq"].as_f64(), eq["b1.gain"].as_f64(), eq["b1.on"].as_f64()), (Some(1.0), Some(120.0), Some(6.0), Some(1.0)), "120 Hz low shelf");
-    assert_eq!(eq["enabled"], json!(true));
+    let b12 = &eq["bands"][11];
+    assert_eq!((b12["kind"].as_str(), b12["freq"].as_f64(), b12["gain_db"].as_f64(), b12["enabled"].as_bool()), (Some("low_shelf"), Some(120.0), Some(6.0), Some(true)), "bass boost: 120 Hz low shelf on band 12");
+    assert!(eq["bands"].as_array().unwrap()[..11].iter().all(|b| b["enabled"] == json!(false)), "bands 1-11 left free for the parametric editor");
     // nothing more to send once everything matches
     assert!(tidepool::dsp_commands(&ch, &want, &mut sent).is_empty());
     // turning it off flattens the channel again
@@ -265,4 +311,51 @@ fn reconnects_when_the_engine_comes_back_and_reports_why_while_offline() {
     let why = wait("offline reason", || c.snapshot().offline_reason.filter(|r| r != "connecting…"));
     assert!(!c.snapshot().connected);
     assert!(!why.is_empty());
+}
+
+/// "Its own channel": Tidepool assigns the channel (an input that captures the
+/// app); Aqua Glass never tries to add cables or strips, and drives the full
+/// parametric EQ of that channel.
+#[test]
+fn own_channel_access_uses_the_assigned_input_and_edits_its_parametric_eq() {
+    let mut eng = Engine::new(true);
+    eng.config["strips"].as_array_mut().unwrap().push(json!({"id": 9, "name": "Music", "source": {"type": "app", "process": "aqua-glass"}, "routes": [{"bus": 2}], "fader_db": -3.0, "mute": false,
+        "effects": [{"id": 91, "enabled": true, "type": "eq", "bands": [{"enabled": true, "kind": "low_shelf", "freq": 100.0, "gain_db": 0.0, "q": 0.707}]}, {"id": 92, "enabled": false, "type": "compressor"}]}));
+    eng.access = Some(json!({"level": "channels", "targets": [{"kind": "strip", "id": 9}]}));
+    let (eng, c) = start_with(eng);
+    let snap = wait("state with access", || {
+        let s = c.snapshot();
+        (s.connected && !s.config.is_null()).then_some(s)
+    });
+    assert_eq!(tidepool::access(&snap), tidepool::Access::Channels(vec![("strip".into(), 9)]));
+    let ch = tidepool::find_channel(&snap);
+    assert!(ch.ready() && ch.assigned, "{ch:?}");
+    assert_eq!((ch.name.as_str(), ch.app_process.as_deref(), ch.fader_db), ("Music", Some("aqua-glass"), -3.0));
+    assert_eq!(ch.effects.len(), 2);
+    assert_eq!(ch.band(0).kind, tidepool::peq::Kind::LowShelf);
+    assert!(tidepool::next_setup_step(&ch).is_none(), "no setup with limited access");
+    // a full band edit: notch at 3 kHz, Q 8
+    let notch = tidepool::peq::Band { enabled: true, kind: tidepool::peq::Kind::Notch, freq: 3000.0, gain_db: 0.0, q: 8.0 };
+    c.command(tidepool::eq_band_command(&ch.target().unwrap(), 2, notch));
+    let snap = wait("band applied", || {
+        let s = c.snapshot();
+        let ch = tidepool::find_channel(&s);
+        (ch.band(2) == notch).then_some(s)
+    });
+    let ch = tidepool::find_channel(&snap);
+    assert!(ch.response_db(3000.0) < -30.0, "the curve shows the notch: {}", ch.response_db(3000.0));
+    assert!(ch.response_db(500.0).abs() < 0.2);
+    // something outside its channel is refused by Tidepool and reported
+    c.command(json!({"cmd": "set_fader", "strip": 1, "db": -10.0}));
+    let err = wait("refusal", || c.snapshot().last_error);
+    assert!(err.contains("own channels"));
+    assert_eq!(eng.lock().unwrap().config["strips"][0]["fader_db"], json!(0.0));
+}
+
+#[test]
+fn waiting_for_the_users_answer_is_reported() {
+    let mut eng = Engine::new(true);
+    eng.access = Some(Value::Null);
+    let (_eng, c) = start_with(eng);
+    wait("waiting", || (tidepool::access(&c.snapshot()) == tidepool::Access::Waiting).then_some(()));
 }
