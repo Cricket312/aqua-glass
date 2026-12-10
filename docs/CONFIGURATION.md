@@ -37,6 +37,10 @@ Other files in the data folder:
 | `sync-snapshot-*.json` | output of `--export-sync-snapshot` (no secrets, no local file paths) |
 | `crash.log` / `crash-last.log` | crash reports: error message, source location, thread; no tokens or settings |
 | `aqua-glass.log` | only when "Diagnostic Logging" is on |
+| `update-state.json` | updater: time of the last successful check, the newest release seen, which version you were already told about |
+| `install.log` | written by the installer's portable-data import (what was copied from where) |
+
+Downloaded updates go to `%LOCALAPPDATA%\AquaGlass\cache\updates` (installers for versions at or below the running one are deleted automatically).
 
 ## Feature toggles (`[features]`)
 
@@ -54,6 +58,7 @@ preset applies.
 | `tray` | System Tray Icon | LOW | +0.3–2 MB |  |  | ✔ | ✔ | ✔ | ✔ |
 | `minimize_to_tray` | Minimize to Tray | LOW | +0–0 MB | `tray` |  |  |  |  |  |
 | `close_to_tray` | Close to Tray | LOW | +0–0 MB | `tray` |  |  |  |  |  |
+| `auto_update_check` | Check for Updates Automatically | LOW | +0–0.3 MB |  |  | ✔ | ✔ | ✔ | ✔ |
 | `start_with_windows` | Start with Windows | LOW | +0–0 MB |  |  |  |  |  |  |
 | `quick_settings` | Quick-Settings Button | LOW | +0–0.2 MB |  |  |  | ✔ | ✔ | ✔ |
 
@@ -266,6 +271,7 @@ artwork_disk_cache = true
 artwork_in_lists = true
 artwork_prefetch = false
 auto_optimizer = true
+auto_update_check = true
 auto_sync = true
 bass_boost = false
 bg_album_art = false

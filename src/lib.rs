@@ -20,6 +20,7 @@ pub mod transfer;
 pub mod util;
 pub mod artwork;
 pub mod ui;
+pub mod update;
 pub mod winint;
 
 /// Start the application.
@@ -27,6 +28,17 @@ pub fn run() -> eframe::Result<()> {
     util::init_platform();
     crash::install();
     let args: Vec<String> = std::env::args().collect();
+    // helpers run by the installer / uninstaller (no window)
+    if let Some(i) = args.iter().position(|a| a == "--import-portable") {
+        std::process::exit(update::install::import_portable_cli(args.get(i + 1).map(|s| s.as_str())));
+    }
+    if args.iter().any(|a| a == "--remove-user-data") {
+        std::process::exit(update::install::remove_user_data_cli(args.iter().any(|a| a == "--confirm")));
+    }
+    if args.iter().any(|a| a == "--repair-autostart") {
+        update::install::repair_autostart();
+        std::process::exit(0);
+    }
     if let Some(i) = args.iter().position(|a| a == "--radio-selftest") {
         std::process::exit(radio_selftest_cli(args.get(i + 1).map(|s| s.as_str()), args.get(i + 2).map(|s| s.as_str())));
     }
@@ -38,6 +50,8 @@ pub fn run() -> eframe::Result<()> {
         let _ = std::thread::Builder::new().name("crash-test".into()).spawn(|| panic!("deliberate crash test")).map(|h| h.join());
     }
     let start_hidden = args.iter().any(|a| a == "--minimized");
+    let updated = args.iter().any(|a| a == "--updated");
+    let update_failed = args.iter().any(|a| a == "--update-failed");
     // `aqua-glass.exe song.mp3 other.flac` plays the files (enables "Open with")
     let files: Vec<std::path::PathBuf> = args.iter().skip(1).map(std::path::PathBuf::from).filter(|p| p.is_file()).collect();
     let start_page = args.iter().position(|a| a == "--page").and_then(|i| args.get(i + 1)).cloned();
@@ -76,6 +90,7 @@ pub fn run() -> eframe::Result<()> {
         Box::new(move |cc| {
             let mut app = ui::AquaApp::new(cc, cfg, warning, start_hidden, safe_mode);
             app.open_cli(files, start_page.as_deref(), start_radio);
+            app.after_update(updated, update_failed);
             Ok(Box::new(app))
         }),
     )

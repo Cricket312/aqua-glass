@@ -51,14 +51,59 @@ Further reading: [Configuration reference](docs/CONFIGURATION.md) · [Testing Di
 
 ## Installing
 
-Aqua Glass is a single portable executable — no installer, no admin rights.
+Download **`AquaGlass-Setup-<version>-x64.exe`** from the
+[Releases page](https://github.com/Cricket312/aqua-glass/releases) and run it.
 
-1. Unzip `aqua-glass-windows-x64.zip` anywhere (e.g. `C:\Users\you\Apps\AquaGlass`).
+* **Install:** per-user, no administrator rights.
+  * Choose the folder (default `%LOCALAPPDATA%\Programs\Aqua Glass`), and whether you
+    want a desktop shortcut.
+  * Aqua Glass appears in the Start menu and in *Settings → Apps → Installed apps*,
+    where it can be uninstalled.
+* **First run:** the installer isn't Authenticode-signed (that needs a paid certificate),
+  so Windows SmartScreen may show *"Windows protected your PC"*. Click **More info → Run
+  anyway**.
+  * Updates installed from inside the app are verified with Aqua Glass's own signatures
+    instead (see below).
+* **Your data** (settings, library cache, themes, EQ presets, history) lives in
+  `%APPDATA%\AquaGlass`, separate from the program files.
+  * Sign-ins are in Windows Credential Manager.
+  * Upgrades never touch them.
+  * Uninstalling keeps them unless you tick *"Also delete my Aqua Glass data and saved
+    sign-ins"*.
+* **Coming from the portable version:** run the installer from the portable folder, or
+  choose that folder on the "Portable copy" page.
+  * Data in its `data` folder is copied over, without overwriting existing settings.
+  * The portable folder is left as a backup.
+
+**Portable alternative:**
+1. Unzip `aqua-glass-<version>-windows-x64.zip` anywhere.
 2. Run `aqua-glass.exe`.
+3. To keep data next to the exe, create an empty `portable.txt` beside it; data then goes
+   to a `data` folder there.
 
-Data (settings, library cache, themes, transfer backups) is stored in
-`%APPDATA%\AquaGlass`. For a fully portable setup, create an empty file named
-`portable.txt` next to the exe; data then goes to a `data` folder beside it.
+### Updates
+
+* **Checking:** Aqua Glass checks GitHub Releases for a newer **stable, signed** version
+  at startup (after 10 s) and every 6 hours.
+  * Each check is two small HTTPS requests that send nothing about you.
+  * Turn it off with *Check for Updates Automatically* in Settings › General. "Check for
+    updates" still works by hand.
+* **When an update exists:**
+  * An "Update to X" button appears in the top bar.
+  * *Settings › General › Updates* shows the release notes, a download with progress
+    (pausable and resumable) and *Install update and restart*.
+  * If music is playing, Aqua Glass asks first. You can also choose *Install when I quit*.
+  * Nothing is downloaded or installed without your click.
+* **What is accepted:**
+  * Only versions newer than yours.
+  * Only files whose Ed25519 signature matches the keys built into the app, and whose
+    SHA-256 matches the signed manifest.
+  * Drafts, prereleases and development commits are never offered.
+* **When GitHub is unreachable:** Aqua Glass simply tries again later.
+* **Portable copies** are offered the installer, which imports their data. **Development
+  builds** only show that an update exists.
+
+How releases are made and signed: [RELEASING.md](RELEASING.md).
 
 Command line:
 
@@ -67,6 +112,7 @@ Command line:
 | `aqua-glass.exe song.mp3 other.flac` | Play these files (works with "Open with…") |
 | `--minimized` | Start in the tray (or minimized if the tray is off); used by "Start with Windows" |
 | `--page <home\|search\|library\|now-playing\|queue\|transfer\|settings\|performance>` | Start page |
+| `--import-portable <folder>` / `--repair-autostart` / `--remove-user-data --confirm` | used by the installer and uninstaller (no window) |
 
 ## Connecting your services
 
@@ -479,7 +525,7 @@ Open settings with the always-visible **⚙ Settings** button, `Ctrl+,`, the tra
 the search box finds settings by name, description, category or keywords — e.g. "RAM",
 "lyrics", "equalizer", "background".
 
-Every optional feature (78 of them) has its own toggle, description, dependency info and a
+Every optional feature (79 of them) has its own toggle, description, dependency info and a
 RAM badge:
 
 ```
@@ -519,8 +565,9 @@ RAM badge:
 * Network access only to: Spotify (accounts/api/CDN/access points), image CDNs for
   artwork, ListenBrainz and MusicBrainz (Discovery Radio, while it runs: the starting
   song's title/artist/ISRC and MusicBrainz IDs only), Last.fm (optional, when a key is set)
-  and lrclib.net for lyrics (when Lyrics is on: sends title, artist, album, duration).
-  The full table is in Settings → Privacy.
+  lrclib.net for lyrics (when Lyrics is on: sends title, artist, album, duration) and
+  GitHub for update checks (the signed release manifest; only the app version is sent,
+  in the user agent). The full table is in Settings → Privacy.
 * OAuth refresh tokens and the optional Last.fm key are stored in **Windows Credential
   Manager** (`AquaGlass/...`), never in files, logs or exports. Error messages are scrubbed
   of token-like strings.
@@ -562,7 +609,9 @@ toggles only stop them):
 cargo build --release --no-default-features --features local-files
 ```
 
-`scripts/package-windows.sh` builds the release exe and the zip.
+`scripts/package-windows.sh` builds the release exe, the installer (with NSIS 3:
+`apt-get install nsis`) and the portable zip; `scripts/build-installer.sh` builds only the
+installer. Official releases are built by GitHub Actions — see [RELEASING.md](RELEASING.md).
 
 ## Testing and benchmarking
 
@@ -679,6 +728,20 @@ Honest list of what is not done or not verified:
   registry autostart and DWM acrylic were not exercised (Wine doesn't implement them
   faithfully), and Wine doesn't report private memory counters (the dashboard says so). The Windows memory figures in
   the app come from Windows itself; the numbers in docs/BENCHMARKS.md are from Linux.
+* **Installer and updater were tested under Wine, not on real Windows 11.**
+  * The following ran under Wine 9 with the real installer and the real exe:
+    * fresh install into a custom folder with spaces;
+    * reinstall;
+    * the full in-app update (detect, download, verify, silent install, relaunch);
+    * downgrade refusal;
+    * both portable-migration paths;
+    * uninstall with and without data removal.
+  * Signature, tamper, resume and offline cases are covered by automated tests against a
+    local server.
+  * Not exercised: SmartScreen, the real *Installed apps* page, and removal of
+    Credential Manager entries.
+  * The GitHub Actions release workflow has not run yet. It needs the
+    `AQUA_UPDATE_SIGNING_KEY` secret and a release tag (see RELEASING.md).
 * **Soloist playback has not been heard end to end here.** The integration was run against
   the real Soloist binary (start, local API, events, refusal before pairing, shutdown), and
   the engine against a protocol-accurate fake. Pairing and actual streaming need a Premium

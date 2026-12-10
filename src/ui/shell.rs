@@ -540,6 +540,16 @@ fn top_bar(app: &mut AquaApp, ui: &mut Ui) {
         if app.search.pending > 0 {
             ui.spinner();
         }
+        // a new release: a quiet pointer to Settings › General › Updates
+        if let Some(v) = app.updater.available_version() {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let b = egui::Button::new(RichText::new(format!("Update to {v}")).size(12.5).color(app.accent())).corner_radius(14);
+                if ui.add(b).on_hover_text("A new Aqua Glass release is available").clicked() {
+                    app.settings.category = crate::features::Category::General;
+                    app.navigate(Page::Settings);
+                }
+            });
+        }
     });
 }
 

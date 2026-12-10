@@ -26,6 +26,16 @@ fn desktop_data_dir() -> PathBuf {
             }
         }
     }
+    installed_data_dir()
+}
+
+/// Where an installed (non-portable) Aqua Glass keeps its data, whether or not this
+/// exe runs in portable mode: `%APPDATA%\AquaGlass\config` (`AQUA_GLASS_HOME` overrides
+/// it). The installer imports portable data here.
+pub fn installed_data_dir() -> PathBuf {
+    if let Ok(p) = std::env::var("AQUA_GLASS_HOME") {
+        return PathBuf::from(p);
+    }
     directories::ProjectDirs::from("", "", "AquaGlass")
         .map(|d| d.config_dir().to_path_buf())
         .unwrap_or_else(|| PathBuf::from("aqua-glass-data"))

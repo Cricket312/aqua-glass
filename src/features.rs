@@ -310,6 +310,8 @@ pub static FEATURES: &[FeatureDef] = &[
         "Show a tray icon with playback controls and a Settings entry.", "tray notification area"),
     f!("minimize_to_tray", "Minimize to Tray", General, Low, (0.0, 0.0), ["tray"], false, [false, false, false, false], "Hide the window instead of minimizing to the taskbar.", ""),
     f!("close_to_tray", "Close to Tray", General, Low, (0.0, 0.0), ["tray"], false, [false, false, false, false], "Closing the window keeps Aqua Glass playing in the tray.", ""),
+    f!("auto_update_check", "Check for Updates Automatically", General, Low, (0.0, 0.3), [], false, [true, true, true, true],
+        "At startup and every 6 hours, ask GitHub whether a new signed Aqua Glass release exists (two small HTTPS requests; nothing about you is sent). Updates are only downloaded and installed when you click.", "update updates upgrade version release github"),
     f!("start_with_windows", "Start with Windows", General, Low, (0.0, 0.0), [], false, [false, false, false, false], "Launch Aqua Glass when you sign in to Windows (per-user, no admin rights).", "autostart startup boot"),
     f!("bg_gradient", "Subtle Background Gradient", Backgrounds, Low, (0.0, 0.5), [], true, [false, true, true, true],
         "A faint, static aqua glow behind the interface. Drawn as a few vertices — no textures, no repainting.", "gradient glow background"),

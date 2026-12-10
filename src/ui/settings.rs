@@ -257,6 +257,7 @@ fn slider_u(ui: &mut Ui, label: &str, v: &mut u32, r: std::ops::RangeInclusive<u
 
 fn general(app: &mut AquaApp, ui: &mut Ui) {
     toggles(app, ui, Category::General);
+    updates(app, ui);
     #[cfg(not(windows))]
     widgets::note(ui, "Tray, autostart, notifications and media controls are Windows features; they are inactive in this development build.");
     let mut d = false;
@@ -1723,6 +1724,7 @@ fn privacy(app: &mut AquaApp, ui: &mut Ui) {
             ("labs.api.listenbrainz.org, api.listenbrainz.org", "similar songs/artists, tags, popularity, Spotify IDs (MusicBrainz IDs only)", "while Discovery Radio runs"),
             ("musicbrainz.org", "identify the starting song (title, artist, ISRC), artist relationships", "while Discovery Radio runs"),
             ("ws.audioscrobbler.com", "Last.fm similar tracks/artists, artist info (artist, title)", "only with a Last.fm key saved"),
+            ("github.com (+ its release download host)", "update check: the signed latest.json of the newest release (sends nothing but the app version in the user agent); the installer when you click Download", "“Check for Updates Automatically” on, or Check for updates"),
         ] {
             ui.label(host);
             ui.label(why);
@@ -1795,4 +1797,124 @@ fn advanced(app: &mut AquaApp, ui: &mut Ui) {
             let _ = open::that_detached(Config::path());
         }
     });
+}
+
+/// Settings › General › Updates: version, last check, download progress, install.
+fn updates(app: &mut AquaApp, ui: &mut Ui) {
+    use crate::update::{install::Kind, Phase, CURRENT};
+    widgets::section(ui, "Updates");
+    let s = app.updater.snapshot();
+    let kind = crate::update::install::kind();
+    let weak = ui.visuals().weak_text_color();
+    egui::Grid::new("updates").num_columns(2).spacing([16.0, 4.0]).show(ui, |ui| {
+        ui.label("Installed version");
+        ui.label(match &kind {
+            Kind::Installed(d) => format!("{CURRENT}  (installed in {})", d.display()),
+            Kind::Portable(_) => format!("{CURRENT}  (portable copy)"),
+            Kind::Development => format!("{CURRENT}  (development build)"),
+        });
+        ui.end_row();
+        ui.label("Latest available version");
+        ui.label(match (&s.available, &s.saved.latest) {
+            (Some(m), _) => m.version.clone(),
+            (None, Some(v)) => v.clone(),
+            (None, None) => "not checked yet".into(),
+        });
+        ui.end_row();
+        ui.label("Last successful check");
+        ui.label(crate::util::fmt_unix(s.saved.last_check));
+        ui.end_row();
+    });
+    ui.horizontal(|ui| {
+        let busy = app.updater.is_busy();
+        if ui.add_enabled(!busy, egui::Button::new("Check for updates")).clicked() {
+            let ctx = ui.ctx().clone();
+            app.updater.check(&ctx, true);
+        }
+        if s.phase == Phase::Checking {
+            ui.spinner();
+        }
+    });
+    if let Some(e) = &s.error {
+        ui.label(RichText::new(e).color(ui.visuals().warn_fg_color));
+    } else if let Some(m) = s.message.as_ref().filter(|m| s.available.is_none() || !m.starts_with("Aqua Glass ")) {
+        // "Aqua Glass X is available / downloaded" is repeated by the section below
+        ui.label(RichText::new(m).color(weak));
+    }
+    let Some(m) = s.available.clone() else {
+        widgets::note(ui, "Updates come only from signed, published Aqua Glass releases on GitHub. Nothing is installed without your click, and music is never interrupted without asking.");
+        return;
+    };
+    ui.add_space(6.0);
+    ui.label(RichText::new(format!("Aqua Glass {} is available", m.version)).strong().size(15.0));
+    let mb = m.installer.size as f64 / 1_048_576.0;
+    match &s.phase {
+        Phase::Downloading => {
+            let done = app.updater.progress.done.load(std::sync::atomic::Ordering::Relaxed);
+            let total = app.updater.progress.total.load(std::sync::atomic::Ordering::Relaxed).max(1);
+            ui.horizontal(|ui| {
+                ui.add(egui::ProgressBar::new(done as f32 / total as f32).desired_width(260.0).text(format!("{:.1} of {:.1} MB", done as f64 / 1_048_576.0, total as f64 / 1_048_576.0)));
+                if ui.button("Pause").clicked() {
+                    app.updater.cancel_download();
+                }
+            });
+        }
+        Phase::Ready(_) => {
+            ui.label(RichText::new("Downloaded and signature verified.").color(weak));
+            ui.horizontal(|ui| {
+                let label = if matches!(kind, Kind::Portable(_)) { "Install…" } else { "Install update and restart" };
+                if ui.add_enabled(kind != Kind::Development, egui::Button::new(label)).clicked() {
+                    if app.state.playing || matches!(kind, Kind::Portable(_)) {
+                        app.confirm = Some(super::Confirm::InstallUpdate);
+                    } else {
+                        app.install_update(true);
+                    }
+                }
+                if !matches!(kind, Kind::Portable(_)) && kind != Kind::Development {
+                    let mut q = s.install_on_quit;
+                    if ui.checkbox(&mut q, "Install when I quit").changed() {
+                        app.updater.status.lock().unwrap().install_on_quit = q;
+                    }
+                }
+            });
+        }
+        Phase::Installing => {
+            ui.label("Starting the installer…");
+        }
+        _ => {
+            if ui.button(format!("Download update ({mb:.1} MB)")).clicked() {
+                let ctx = ui.ctx().clone();
+                app.updater.download(&ctx);
+            }
+        }
+    }
+    match kind {
+        Kind::Portable(_) => widgets::note(ui, "This is a portable copy. Installing sets Aqua Glass up in your user folder (Start menu, Installed Apps, in-app updates) and brings your settings over; the portable folder is left as it is."),
+        Kind::Development => widgets::note(ui, "Installing updates is only available in the Windows app; this development build can check and download."),
+        Kind::Installed(_) => {}
+    }
+    egui::CollapsingHeader::new("Release notes").default_open(true).show(ui, |ui| {
+        egui::ScrollArea::vertical().max_height(240.0).id_salt("update-notes").show(ui, |ui| release_notes(ui, &m.notes));
+    });
+}
+
+/// Minimal Markdown for release notes: headings, bullets, paragraphs.
+fn release_notes(ui: &mut Ui, md: &str) {
+    for line in md.lines() {
+        let t = line.trim_end();
+        let indent = (t.len() - t.trim_start().len()) as f32 * 4.0;
+        let t = t.trim_start();
+        if t.is_empty() {
+            ui.add_space(4.0);
+        } else if let Some(h) = t.strip_prefix('#') {
+            ui.label(RichText::new(h.trim_start_matches('#').trim()).strong());
+        } else if let Some(b) = t.strip_prefix("- ").or_else(|| t.strip_prefix("* ")) {
+            ui.horizontal_wrapped(|ui| {
+                ui.add_space(indent);
+                ui.label(format!("•  {}", b.replace("**", "").replace('`', "")));
+            });
+        } else {
+            ui.label(t.replace("**", "").replace('`', ""));
+        }
+    }
 }

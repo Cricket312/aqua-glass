@@ -1,3 +1,36 @@
 /target
 *.tmp
 /dist
+
+# Build output
+/release/
+*.exe
+!/installer/**/*.exe
+*.part
+
+# Secrets — never commit these (see RELEASING.md)
+*.key
+*.pem
+*.pfx
+*.p12
+*.snk
+.env
+.env.*
+secrets/
+aqua-update-*.key
+spotify-credentials*.json
+*credentials*.json
+*token*.json
+
+# User data (portable mode keeps it next to the exe)
+/data/
+portable.txt
+*.log
+update-state.json
+
+# Editors / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db

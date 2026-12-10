@@ -41,25 +41,28 @@ pub fn engine_action(engine: &Engine, a: Action, vol_step: f32, seek_ms: i64) ->
 
 // ---------------------------------------------------------------------------
 
+/// The generated Aqua Glass droplet icon as RGBA (also written to `aqua-glass.ico`
+/// for the installer by `examples/make_icon.rs`).
+pub fn icon_rgba(size: u32) -> Vec<u8> {
+    // generated aqua droplet/circle icon
+    let mut v = Vec::with_capacity((size * size * 4) as usize);
+    let c = size as f32 / 2.0;
+    for y in 0..size {
+        for x in 0..size {
+            let d = ((x as f32 + 0.5 - c).powi(2) + (y as f32 + 0.5 - c).powi(2)).sqrt() / c;
+            let a = ((1.0 - d) * size as f32 / 2.0).clamp(0.0, 1.0);
+            let t = y as f32 / size as f32;
+            v.extend_from_slice(&[(34.0 + 25.0 * t) as u8, (211.0 - 80.0 * t) as u8, (238.0 + 8.0 * t) as u8, (a * 255.0) as u8]);
+        }
+    }
+    v
+}
+
 #[cfg(windows)]
 mod imp {
     use super::*;
     use std::sync::{Arc, Mutex};
 
-    fn icon_rgba(size: u32) -> Vec<u8> {
-        // generated aqua droplet/circle icon
-        let mut v = Vec::with_capacity((size * size * 4) as usize);
-        let c = size as f32 / 2.0;
-        for y in 0..size {
-            for x in 0..size {
-                let d = ((x as f32 + 0.5 - c).powi(2) + (y as f32 + 0.5 - c).powi(2)).sqrt() / c;
-                let a = ((1.0 - d) * size as f32 / 2.0).clamp(0.0, 1.0);
-                let t = y as f32 / size as f32;
-                v.extend_from_slice(&[(34.0 + 25.0 * t) as u8, (211.0 - 80.0 * t) as u8, (238.0 + 8.0 * t) as u8, (a * 255.0) as u8]);
-            }
-        }
-        v
-    }
 
     pub fn app_icon() -> eframe::egui::IconData {
         eframe::egui::IconData { rgba: icon_rgba(64), width: 64, height: 64 }

@@ -1,5 +1,55 @@
 # Changelog
 
+## Unreleased
+
+### Windows installer
+- **`AquaGlass-Setup-<version>-x64.exe`:**
+  - Per-user install with no administrator rights. The default folder is
+    `%LOCALAPPDATA%\Programs\Aqua Glass`, and you can choose another.
+  - Start menu shortcut, plus an optional desktop shortcut.
+  - Listed in *Installed apps*, with an uninstaller.
+- **Upgrades:**
+  - All data is kept.
+  - The exe is replaced atomically, and the old one is restored if anything fails.
+  - Downgrades are refused unless confirmed.
+- **Portable copies:**
+  - Data in `data\` is copied into the installation and never overwrites existing
+    settings.
+  - The portable folder is kept as a backup.
+- **Uninstalling keeps your data** unless you tick "Also delete my Aqua Glass data and
+  saved sign-ins".
+
+### Automatic updates from GitHub Releases
+- **Checks:**
+  - At startup and every 6 hours, Aqua Glass checks GitHub for a newer **signed,
+    stable** release.
+  - "Check for Updates Automatically" (RAM: LOW) is on by default and can be switched
+    off.
+  - Drafts, prereleases, ordinary commits and older versions are ignored.
+- **Settings › General › Updates:**
+  - Shows the installed version, the latest version, the last successful check and the
+    release notes.
+  - "Check for updates" button.
+  - Download with progress, Pause, and resume after interruptions.
+  - "Install update and restart", or "Install when I quit".
+  - An "Update to X" button appears in the top bar when an update is available.
+- **Security:**
+  - Ed25519 signatures on the manifest and the installer, checked against keys built
+    into the app.
+  - SHA-256 and size are checked before running anything.
+  - HTTPS only.
+  - Tampered, unsigned or corrupt files are rejected and deleted.
+  - No tokens are involved.
+- **Never interrupts you:**
+  - Nothing downloads or installs without a click.
+  - If music is playing, Aqua Glass asks before restarting.
+  - Offline or GitHub down: the app works normally and tries again later.
+- **Releases:**
+  - Made by `.github/workflows/release.yml`, only for `vX.Y.Z` tags. It tests, builds,
+    signs, verifies, and publishes only when every step succeeds.
+  - `scripts/release.sh` and RELEASING.md document the process, including signing-key
+    backup and recovery.
+
 ## 0.13.0 — 2026-12-10 (Discovery Radio)
 
 ### Discovery Radio replaces Similarity Radio

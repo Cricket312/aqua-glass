@@ -60,6 +60,9 @@ base64 = "0.22"
 rand = "0.9"
 url = "2"
 open = "5"
+# Ed25519 update signatures (already used by rustls; no new code in the build)
+ring = "0.17"
+semver = "1"
 csv = "1"
 time = { version = "0.3", features = ["formatting", "macros", "local-offset"] }
 simplelog = "0.12"

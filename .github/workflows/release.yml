@@ -1,0 +1,107 @@
+# Official releases. Runs ONLY when a version tag like v1.2.0 is pushed — ordinary
+# commits, branches and pull requests never publish anything, and installed copies
+# only see a release once this workflow has published it.
+#
+# Steps: check the tag against Cargo.toml and CHANGELOG.md → run the tests → build the
+# Windows exe (optimized) → build the installer → sign the installer and the update
+# manifest with the AQUA_UPDATE_SIGNING_KEY secret and verify them with the keys
+# compiled into the app → create the release as a draft, attach everything, and
+# publish it only after every step succeeded.
+name: Release
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check version, tag and changelog
+        id: meta
+        run: |
+          VERSION=$(scripts/version.sh)
+          TAG="${GITHUB_REF_NAME}"
+          if [ "v$VERSION" != "$TAG" ]; then
+            echo "::error::tag $TAG does not match Cargo.toml version $VERSION"; exit 1
+          fi
+          scripts/changelog-section.sh "$VERSION" > "$RUNNER_TEMP/notes.md"
+          if [ ! -s "$RUNNER_TEMP/notes.md" ]; then
+            echo "::error::CHANGELOG.md has no section for $VERSION"; exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Check the signing secret is configured
+        env:
+          AQUA_UPDATE_SIGNING_KEY: ${{ secrets.AQUA_UPDATE_SIGNING_KEY }}
+        run: |
+          if [ -z "$AQUA_UPDATE_SIGNING_KEY" ]; then
+            echo "::error::the AQUA_UPDATE_SIGNING_KEY secret is not set (see RELEASING.md)"; exit 1
+          fi
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config libasound2-dev libxkbcommon-dev libgl1-mesa-dev libx11-dev libxi-dev \
+            libxcursor-dev libxrandr-dev libudev-dev libdbus-1-dev \
+            mingw-w64 nsis zip
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-gnu
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release
+
+      - name: Run tests
+        run: cargo test --workspace --locked
+
+      - name: Build the Windows exe (release, optimized)
+        run: cargo build --release --locked --target x86_64-pc-windows-gnu
+
+      - name: Build the installer and the portable zip
+        run: scripts/package-windows.sh
+
+      - name: Sign the installer and the update manifest
+        env:
+          AQUA_UPDATE_SIGNING_KEY: ${{ secrets.AQUA_UPDATE_SIGNING_KEY }}
+        run: |
+          V=${{ steps.meta.outputs.version }}
+          cargo build --release --locked --example update_tool
+          mkdir -p release
+          cp "dist/AquaGlass-Setup-$V-x64.exe" release/
+          cp "dist/aqua-glass-$V-windows-x64.zip" release/
+          # fails unless the secret matches a key compiled into the app
+          target/release/examples/update_tool release "$V" "release/AquaGlass-Setup-$V-x64.exe" \
+            "https://github.com/${GITHUB_REPOSITORY}/releases/download/v$V" "$RUNNER_TEMP/notes.md" release
+          (cd release && sha256sum * > SHA256SUMS.txt)
+          ls -la release
+
+      - name: Publish the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=${{ steps.meta.outputs.version }}
+          # draft first: installed copies can't see it until every file is attached
+          gh release create "v$V" --draft --verify-tag --title "Aqua Glass $V" --notes-file "$RUNNER_TEMP/notes.md" release/*
+          gh release edit "v$V" --draft=false --latest
+          gh release view "v$V" --json url,assets --jq '.url, (.assets[].name)'

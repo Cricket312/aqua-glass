@@ -168,6 +168,8 @@ pub struct AquaApp {
     pub artwork: Arc<Mutex<Artwork>>,
     pub monitor: perf::Monitor,
     pub measurements: perf::Measurements,
+    /// GitHub-release updater (checks run on short-lived threads).
+    pub updater: crate::update::Updater,
     pending_measure: Option<perf::PendingMeasure>,
     pub pressure: perf::Pressure,
     pub optimizer_log: VecDeque<String>,
@@ -219,6 +221,8 @@ pub enum Confirm {
     EnableFeature(String),
     RemoveImported(ProviderKind, String, String),
     DisconnectSpotify,
+    /// Install the downloaded update now (stops playback for the restart).
+    InstallUpdate,
     ResetAll,
     RemoveTransferred(crate::transfer::TransferLog),
 }
@@ -305,6 +309,7 @@ impl AquaApp {
             artwork: Arc::new(Mutex::new(art)),
             monitor: perf::Monitor::new(),
             measurements: perf::Measurements::load(),
+            updater: crate::update::Updater::new(),
             pending_measure: None,
             pressure: perf::Pressure::Normal,
             optimizer_log: VecDeque::new(),
@@ -523,6 +528,52 @@ impl AquaApp {
 
     pub fn is_liked(&self, t: &Track) -> bool {
         self.liked_keys.contains(&t.key())
+    }
+
+    // ------------------------------------------------------------------
+    // Updates
+
+    fn update_tick(&mut self, ctx: &egui::Context) {
+        self.updater.tick(ctx, self.cfg.active("auto_update_check"));
+        // tell the user once per new version
+        let note = {
+            let mut s = self.updater.status.lock().unwrap();
+            match s.available.as_ref().map(|m| m.version.clone()) {
+                Some(v) if s.saved.notified.as_deref() != Some(v.as_str()) => {
+                    s.saved.notified = Some(v.clone());
+                    s.saved.save();
+                    Some(v)
+                }
+                _ => None,
+            }
+        };
+        if let Some(v) = note {
+            self.toast(format!("Aqua Glass {v} is available — see Settings › General › Updates."), false);
+        }
+    }
+
+    /// Start the verified installer and quit; it restarts Aqua Glass when `relaunch`.
+    pub fn install_update(&mut self, relaunch: bool) {
+        match self.updater.launch_installer(relaunch) {
+            Ok(()) => {
+                let _ = self.ui_tx.send(UiCmd::Quit);
+            }
+            Err(e) => self.toast(format!("Couldn't start the update: {e}"), true),
+        }
+    }
+
+    pub fn install_update_on_quit(&mut self) {
+        self.updater.status.lock().unwrap().install_on_quit = true;
+        self.toast("The update will be installed when you quit Aqua Glass.", false);
+    }
+
+    /// `--updated` / `--update-failed` from the installer's relaunch.
+    pub fn after_update(&mut self, updated: bool, failed: bool) {
+        if updated {
+            self.toast(format!("Aqua Glass was updated to {}.", crate::update::CURRENT), false);
+        } else if failed {
+            self.toast("The update could not be installed; this version is still in place. Try again from Settings › General › Updates.", true);
+        }
     }
 
     pub fn toast(&mut self, text: impl Into<String>, error: bool) {
@@ -1627,6 +1678,7 @@ fn window_handle(cc: &eframe::CreationContext<'_>) -> Option<isize> {
 
 impl eframe::App for AquaApp {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.update_tick(ctx);
         self.handle_msgs();
         self.handle_ui_cmds(ctx);
         let st = self.engine.state.read().unwrap();
@@ -1823,6 +1875,12 @@ impl eframe::App for AquaApp {
         self.save_queue();
         self.save_if_dirty(true);
         self.engine.send(Cmd::Shutdown);
+        if self.updater.snapshot().install_on_quit {
+            // the installer waits for this process to exit, then updates silently
+            if let Err(e) = self.updater.launch_installer(false) {
+                log::warn!("install on quit: {e}");
+            }
+        }
     }
 }
 
@@ -1880,6 +1938,24 @@ impl AquaApp {
                         if ui.button("Remove local copy").clicked() {
                             let (p, id) = (*p, id.clone());
                             action = Some(Box::new(move |a: &mut AquaApp| a.library.lock().unwrap().remove_playlist(p, &id)));
+                            keep = false;
+                        }
+                        if ui.button("Cancel").clicked() {
+                            keep = false;
+                        }
+                    });
+                }
+                Confirm::InstallUpdate => {
+                    let v = self.updater.snapshot().available.map(|m| m.version).unwrap_or_default();
+                    ui.label(RichText::new(format!("Install Aqua Glass {v} now?")).strong().size(17.0));
+                    ui.label("Music stops while Aqua Glass closes, updates and starts again (usually a few seconds). Your settings, queue and sign-ins are kept.");
+                    ui.horizontal(|ui| {
+                        if ui.button("Install and restart").clicked() {
+                            action = Some(Box::new(move |a: &mut AquaApp| a.install_update(true)));
+                            keep = false;
+                        }
+                        if ui.button("Install when I quit").clicked() {
+                            action = Some(Box::new(move |a: &mut AquaApp| a.install_update_on_quit()));
                             keep = false;
                         }
                         if ui.button("Cancel").clicked() {
