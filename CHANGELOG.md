@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.13.0 — 2026-12-12 (Discovery Radio, Windows installer, automatic updates)
 
 ### Windows installer
 - **`AquaGlass-Setup-<version>-x64.exe`:**
@@ -50,7 +50,6 @@
   - `scripts/release.sh` and RELEASING.md document the process, including signing-key
     backup and recovery.
 
-## 0.13.0 — 2026-12-10 (Discovery Radio)
 
 ### Discovery Radio replaces Similarity Radio
 - **Free, open similarity data, no account or key:**
