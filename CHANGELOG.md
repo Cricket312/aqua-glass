@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.0 — 2026-12-28 (Comfy look, background mode)
 
 ### New default look: Comfy
 - **Comfy theme:** recreates the layout of the "Comfy (Legacy)" Spicetify theme by
