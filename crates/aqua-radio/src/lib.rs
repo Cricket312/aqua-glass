@@ -77,7 +77,7 @@ pub enum Msg {
     /// Clear stored recommendations and the service caches.
     ClearCaches,
     Prefs(Prefs),
-    Tick { current: Option<Track>, upcoming: usize, queue: Vec<Track>, last: Option<PlayRecord>, current_is_radio: bool },
+    Tick { current: Option<Track>, upcoming: usize, queue: std::sync::Arc<Vec<Track>>, last: Option<PlayRecord>, current_is_radio: bool },
     Fetched { run: u64, res: Result<Vec<Rec>, String>, source: String, session: Box<Session>, seed_mbid: Option<String>, retry_in: Option<Duration> },
     Shutdown,
 }
@@ -269,7 +269,7 @@ fn worker(rx: mpsc::Receiver<Msg>, tx: mpsc::Sender<Msg>, status: Arc<Mutex<Stat
                 }
                 w.current = current.clone();
                 if w.status.lock().unwrap().active {
-                    for t in &queue {
+                    for t in queue.iter() {
                         w.session.seen.insert(track_ident(t));
                     }
                 }

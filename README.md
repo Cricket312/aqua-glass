@@ -111,7 +111,7 @@ Command line:
 |---|---|
 | `aqua-glass.exe song.mp3 other.flac` | Play these files (works with "Open with…") |
 | `--minimized` | Start in the tray (or minimized if the tray is off); used by "Start with Windows" |
-| `--page <home\|search\|library\|now-playing\|queue\|transfer\|settings\|performance>` | Start page |
+| `--page <home\|search\|library\|playlists\|albums\|artists\|local-files\|now-playing\|queue\|transfer\|settings\|performance>` | Start page |
 | `--import-portable <folder>` / `--repair-autostart` / `--remove-user-data --confirm` | used by the installer and uninstaller (no window) |
 
 ## Connecting your services
@@ -339,23 +339,34 @@ choose; recordings are never swapped silently.
 
 ### The look
 
-The default theme uses a **panel layout**:
-* a near-black window with rounded panels;
+The default theme is **Comfy**, a native recreation of the layout of the
+[Comfy (Legacy)](https://github.com/Comfy-Themes/Spicetify/tree/legacy) Spicetify theme
+by Comfy-Themes (NYRI4, OhItsTom, kyrie25):
+* slate-navy rounded panels with a periwinkle accent;
 * a sidebar with Home, Search and Discover, and **Your Library** (your playlists, saved
-  albums and followed artists with their covers, filtered by Playlists / Albums / Artists);
-* a page with a soft wash of the accent (or the artwork's colour) at the top;
-* a black player bar with a white play button.
+  albums and followed artists with their covers, filtered by Playlists / Albums /
+  Artists). The open item has a soft periwinkle highlight;
+* square, rounded navigation buttons and a square play button on pages;
+* playlist, album and artist headers on a blurred, darkened copy of the cover;
+* a dark player bar with a white play button. A full-width progress strip runs along
+  its bottom edge, with the times in its corners: click or drag it to seek;
+* card tiles, a heart column in track lists (red when liked), slim scrollbars.
 
-Home starts with quick-access tiles of your playlists and albums. Seafoam stays the
-accent, used for active things, progress and play buttons on covers.
+**Credit:** the palette follows the theme's "Comfy" colour scheme. **Comfy Nord** uses
+its Nord colours. Nothing from the theme (CSS, scripts or images) is included, because
+the theme's repository doesn't state a license. The look is drawn by Aqua Glass's own
+egui code.
 
-* **Classic frame:** choose the **Aqua Glass Classic** theme to get the previous
-  edge-to-edge frame back. In the theme editor, any theme can use Panels or Classic.
-* **Optional wash:** the colour wash is its own feature, "Page Colour Wash" (Settings ›
-  Appearance).
+* **Other looks:**
+  * **Aqua Glass Default** is the previous panel layout, with seafoam on near-black.
+  * **Aqua Glass Classic** is the edge-to-edge frame.
+  * In the theme editor, any theme can use either layout. Theme files set it with
+    `chrome = "Comfy"` or `"Standard"`.
+* **Upgrading:** settings still on the previous default move to Comfy once. Any other
+  theme you picked stays.
 * **Library list:** only the rows you can see exist and load artwork.
-* **Same memory:** it uses the same memory as before (see
-  [docs/BENCHMARKS.md](docs/BENCHMARKS.md)).
+* **Same memory:** Comfy costs no more memory than the previous look. The blurred
+  header is one 160 px texture (see [docs/BENCHMARKS.md](docs/BENCHMARKS.md)).
 
 ### Essential Mode
 
@@ -757,6 +768,21 @@ Honest list of what is not done or not verified:
   community service without guarantees; when it is down the radio says so and falls back to
   cached results and your library. The first fill takes ~5–15 s because requests are paced
   at one per second.
+* **The Comfy look is a recreation, not the Spicetify theme itself.**
+  * Layout, palette and proportions follow the theme's legacy CSS and preview.
+  * Things that need a browser engine aren't reproduced: the 84 px cover overlapping
+    the player bar, CSS noise textures, the expanded cover slot, the user-avatar
+    widget and the Spicetify settings panel.
+  * The window keeps the native title bar instead of a frameless rounded window.
+* **Background mode on Linux:**
+  * After minimizing, the released textures leave the heap (about 6 MB in the
+    artwork benchmark, measured with heaptrack).
+  * Linux's allocator (glibc) keeps the freed pages, so resident memory there stays
+    the same.
+  * Windows' heap behaves differently, and its effect was not measured here.
+  * On Windows, a minimized window still receives frames, so skipping the interface
+    there saves the half-second redraws. Linux/X11 already skipped painting an
+    unmapped window, so the Linux CPU numbers can't show this.
 * The interface follows the supplied Aqua Glass concept image. The window keeps the native
   Windows title bar (with dark mode) instead of the concept's custom-drawn one.
 * Not implemented: crossfade, WASAPI exclusive mode, lyric translations, lyric blur/

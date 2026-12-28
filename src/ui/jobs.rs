@@ -125,6 +125,7 @@ pub fn sync_spotify(api: &spotify::SpotifyApi, store: &Arc<Mutex<LibraryStore>>,
         let mut s = store.lock().unwrap();
         let l = s.lib(ProviderKind::Spotify);
         let r = library::merge_listing(l, lists, import_all);
+        s.gen += 1;
         s.save_index(ProviderKind::Spotify);
         r
     };
@@ -212,7 +213,11 @@ pub fn sync_spotify(api: &spotify::SpotifyApi, store: &Arc<Mutex<LibraryStore>>,
         if !unchanged("albums", &sig, has) {
             match api.saved_albums() {
                 Ok(a) => {
-                    store.lock().unwrap().lib(ProviderKind::Spotify).albums = a;
+                    {
+                        let mut s = store.lock().unwrap();
+                        s.lib(ProviderKind::Spotify).albums = a;
+                        s.gen += 1;
+                    }
                     remember("albums", sig);
                 }
                 Err(e) => rep.errors.push(format!("Saved albums: {e}")),
@@ -226,7 +231,11 @@ pub fn sync_spotify(api: &spotify::SpotifyApi, store: &Arc<Mutex<LibraryStore>>,
         if !unchanged("artists", &sig, has) {
             match api.followed_artists() {
                 Ok(a) => {
-                    store.lock().unwrap().lib(ProviderKind::Spotify).artists = a;
+                    {
+                        let mut s = store.lock().unwrap();
+                        s.lib(ProviderKind::Spotify).artists = a;
+                        s.gen += 1;
+                    }
                     remember("artists", sig);
                 }
                 Err(e) => rep.errors.push(format!("Followed artists: {e}")),

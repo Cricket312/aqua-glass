@@ -766,7 +766,7 @@ pub fn save_queue_as_playlist(app: &mut AquaApp) {
             });
         });
     }
-    let others: Vec<Track> = q.into_iter().filter(|t| t.provider != ProviderKind::Spotify || !app.spotify.is_signed_in()).collect();
+    let others: Vec<Track> = q.iter().filter(|t| t.provider != ProviderKind::Spotify || !app.spotify.is_signed_in()).cloned().collect();
     if !others.is_empty() {
         let path = crate::util::data_dir().join("exports").join(format!("{}.m3u", name.replace([':', '/'], "-")));
         let pl = Playlist { name: name.clone(), ..Default::default() };

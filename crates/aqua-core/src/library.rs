@@ -78,6 +78,8 @@ pub struct LibraryStore {
     pub libs: BTreeMap<ProviderKind, ProviderLib>,
     /// When false (metadata cache off), only the playlist currently shown keeps its tracks in RAM.
     pub keep_in_memory: bool,
+    /// Bumped whenever a stored track list changes (cheap change detection for views).
+    pub gen: u64,
 }
 
 fn safe(id: &str) -> String {
@@ -170,7 +172,7 @@ pub fn detect_shrink(lib: &mut ProviderLib, id: &str, name: &str, before: usize,
 
 impl LibraryStore {
     pub fn open(root: PathBuf) -> LibraryStore {
-        let mut s = LibraryStore { root, libs: BTreeMap::new(), keep_in_memory: true };
+        let mut s = LibraryStore { root, libs: BTreeMap::new(), keep_in_memory: true, gen: 0 };
         for p in [ProviderKind::Spotify, ProviderKind::YouTube, ProviderKind::Local] {
             let path = s.root.join(pdir(p)).join("index.json");
             let lib = std::fs::read(&path)
@@ -210,6 +212,7 @@ impl LibraryStore {
             let _ = crate::storage::atomic_write(&self.tracks_path(p, id), &b);
         }
         let keep = self.keep_in_memory;
+        self.gen += 1;
         let l = self.lib(p);
         if keep || l.loaded.contains_key(id) {
             l.loaded.insert(id.to_string(), tracks);
@@ -263,6 +266,7 @@ impl LibraryStore {
     }
 
     pub fn remove_playlist(&mut self, p: ProviderKind, id: &str) {
+        self.gen += 1;
         self.backup_tracks(p, id);
         let _ = std::fs::remove_file(self.tracks_path(p, id));
         let l = self.lib(p);
@@ -274,6 +278,7 @@ impl LibraryStore {
 
     /// Drop the cached items of a playlist but keep its header (un-import).
     pub fn remove_playlist_cache_only(&mut self, p: ProviderKind, id: &str) {
+        self.gen += 1;
         let _ = std::fs::remove_file(self.tracks_path(p, id));
         self.lib(p).loaded.remove(id);
         self.save_index(p);
@@ -281,6 +286,7 @@ impl LibraryStore {
 
     /// Forget everything for a provider (account disconnect).
     pub fn clear_provider(&mut self, p: ProviderKind) {
+        self.gen += 1;
         let _ = std::fs::remove_dir_all(self.root.join(pdir(p)));
         self.libs.insert(p, ProviderLib::default());
     }

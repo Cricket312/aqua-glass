@@ -23,7 +23,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 # The desktop app (Windows 11) is the root package; portable code lives in crates/.
 [package]
 name = "aqua-glass"
-description = "Aqua Glass - a lightweight native Spotify + YouTube Music client for Windows 11"
+description = "Native Windows music client for Spotify and local files"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -101,3 +101,10 @@ opt-level = 2
 # Linux is only used for development/CI (tests, headless measurements).
 [target.'cfg(target_os = "linux")'.dependencies]
 eframe = { version = "0.37", default-features = false, features = ["glow", "default_fonts", "x11", "clipboard"] }
+
+# heap/CPU profiling: release code with symbols (cargo build --profile profiling)
+[profile.profiling]
+inherits = "release"
+strip = false
+debug = 1
+lto = "thin"

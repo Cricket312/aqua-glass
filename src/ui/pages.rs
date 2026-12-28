@@ -70,10 +70,43 @@ fn album_artist_links(app: &mut AquaApp, ui: &mut Ui, al: &Album) {
 /// Returns (play clicked, shuffle clicked).
 fn play_shuffle(app: &AquaApp, ui: &mut Ui, enabled: bool) -> (bool, bool) {
     let accent = app.accent();
+    if widgets::chrome(ui).comfy {
+        // Comfy: a square periwinkle play button with a white glyph, then Shuffle
+        let play = egui::Button::new(RichText::new(icon::PLAY()).size(20.0).color(Color32::WHITE)).fill(accent).corner_radius(8).min_size(egui::vec2(48.0, 48.0));
+        let p = ui.add_enabled(enabled, play).on_hover_text("Play").on_disabled_hover_text("Nothing playable loaded yet").clicked();
+        let s = ui.add_enabled(enabled, egui::Button::new(RichText::new(icon::SHUFFLE()).size(18.0)).corner_radius(8).min_size(egui::vec2(48.0, 48.0))).on_hover_text("Shuffle play").clicked();
+        return (p, s);
+    }
     let play = egui::Button::new(RichText::new(format!("{}  Play", icon::PLAY())).color(ui.visuals().extreme_bg_color).strong()).fill(accent).corner_radius(16).min_size(egui::vec2(84.0, 30.0));
     let p = ui.add_enabled(enabled, play).on_disabled_hover_text("Nothing playable loaded yet").clicked();
     let s = ui.add_enabled(enabled, egui::Button::new(format!("{}  Shuffle", icon::SHUFFLE())).corner_radius(16).min_size(egui::vec2(84.0, 30.0))).clicked();
     (p, s)
+}
+
+/// Comfy header banner: the cover, blurred and darkened, fills a rounded panel
+/// behind the header (cover tile, kind label, big title). The blur is computed
+/// once at 160 px on the artwork worker, so it costs one small texture.
+fn comfy_banner(app: &mut AquaApp, ui: &mut Ui, art: &str, height: f32, add: impl FnOnce(&mut AquaApp, &mut Ui)) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), height), egui::Sense::hover());
+    let panel = ui.visuals().panel_fill.to_opaque();
+    let tex = if art.is_empty() || !app.cfg.active("artwork_in_lists") { None } else { app.artwork.lock().unwrap().get(art, Kind::Background { px: 160, blur: 10 }) };
+    let p = ui.painter_at(rect);
+    match tex {
+        Some(t) => {
+            let ts = t.size_vec2();
+            let s = (rect.width() / ts.x).max(rect.height() / ts.y);
+            let uv = egui::Rect::from_center_size(egui::pos2(0.5, 0.5), egui::vec2((rect.width() / (ts.x * s)).min(1.0), (rect.height() / (ts.y * s)).min(1.0)));
+            egui::Image::new(egui::load::SizedTexture::new(t.id(), rect.size())).uv(uv).corner_radius(8).tint(Color32::from_gray(170)).paint_at(ui, rect);
+        }
+        None => {
+            p.rect_filled(rect, 8, widgets::chrome(ui).card.unwrap_or(ui.visuals().widgets.inactive.bg_fill));
+        }
+    }
+    // fade into the page towards the bottom, as the theme's header does
+    widgets::gradient_rounded_v(&p, rect, 8.0, |t| panel.gamma_multiply(0.15 + 0.55 * t));
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink(20.0)).layout(egui::Layout::left_to_right(egui::Align::Center)));
+    add(app, &mut child);
+    ui.add_space(10.0);
 }
 
 /// Play a list in order (shuffle off) or shuffled from a random start.
@@ -121,7 +154,7 @@ pub fn track_list(app: &mut AquaApp, ui: &mut Ui, tracks: &[Track], id_salt: &st
         if prefetch && thumbs {
             let mut a = app.artwork.lock().unwrap();
             for t in tracks.iter().skip(range.end).take(15) {
-                a.prefetch(&t.artwork_url);
+                a.prefetch(&t.artwork_url, Kind::Thumb);
             }
         }
         for i in range {
@@ -136,6 +169,7 @@ pub fn track_list(app: &mut AquaApp, ui: &mut Ui, tracks: &[Track], id_salt: &st
 /// One track row (shared by the virtualized list and short static lists).
 #[allow(clippy::too_many_arguments)]
 fn track_row(app: &mut AquaApp, ui: &mut Ui, t: &Track, i: usize, row_h: f32, cur_key: Option<&str>, thumbs: bool, accent: Color32) -> Option<RowAction> {
+    let heart_col = widgets::chrome(ui).comfy;
     let mut act = None;
         let playing = cur_key == Some(t.key().as_str());
         let w_all = ui.available_width();
@@ -199,6 +233,15 @@ fn track_row(app: &mut AquaApp, ui: &mut Ui, t: &Track, i: usize, row_h: f32, cu
                         }
                     });
                     ui.label(RichText::new(fmt_ms(t.duration_ms)).monospace().weak());
+                    if heart_col && t.provider != ProviderKind::Local {
+                        // Comfy: a heart column; red when liked, click to like
+                        let liked = app.is_liked(t);
+                        let c = if liked { widgets::chrome(ui).heart.unwrap_or(accent) } else { ui.visuals().weak_text_color().gamma_multiply(0.6) };
+                        let r = ui.add(egui::Label::new(RichText::new(if liked { "♥" } else { "♡" }).size(14.0).color(c)).sense(egui::Sense::click()));
+                        if r.on_hover_text(if liked { "Liked" } else { "Like" }).clicked() && !liked {
+                            act = Some(RowAction::Like(t.clone()));
+                        }
+                    }
                 });
             })
             .response;
@@ -466,6 +509,24 @@ fn playlist_header(app: &mut AquaApp, ui: &mut Ui, art: &str, title: &str, sub: 
 /// title, the provider tag and caller-supplied lines (artists, counts, …).
 fn media_header(app: &mut AquaApp, ui: &mut Ui, art: &str, kind: &str, title: &str, p: ProviderKind, extra: impl FnOnce(&mut AquaApp, &mut Ui)) {
     let size = if app.portrait { 112.0 } else { 148.0 };
+    if widgets::chrome(ui).comfy {
+        let portrait = app.portrait;
+        comfy_banner(app, ui, art, size + 40.0, |app, ui| {
+            let tex = if art.is_empty() { None } else { app.artwork.lock().unwrap().get(art, Kind::Cover) };
+            widgets::artwork(ui, tex.as_ref(), size, 8);
+            ui.add_space(16.0);
+            ui.vertical(|ui| {
+                ui.add_space(if portrait { 4.0 } else { 14.0 });
+                ui.horizontal(|ui| {
+                    widgets::provider_badge(ui, p);
+                    ui.label(RichText::new(kind.to_uppercase()).size(11.0).strong().color(ui.visuals().strong_text_color()));
+                });
+                ui.add(egui::Label::new(RichText::new(title).size(if portrait { 24.0 } else { 40.0 }).strong().color(Color32::WHITE)).truncate());
+                extra(app, ui);
+            });
+        });
+        return;
+    }
     ui.horizontal(|ui| {
         let tex = if art.is_empty() { None } else { app.artwork.lock().unwrap().get(art, Kind::Cover) };
         widgets::artwork(ui, tex.as_ref(), size, 10);
@@ -499,11 +560,11 @@ pub fn playlist_view(app: &mut AquaApp, ui: &mut Ui, p: ProviderKind, id: &str) 
     let imported = entry.as_ref().is_some_and(|e| e.imported);
     let status = if imported { format!("imported · synced {}", crate::util::fmt_unix(entry.as_ref().unwrap().last_synced)) } else { "live from service (not imported)".into() };
     playlist_header(app, ui, &meta.artwork_url, &meta.name, &format!("{} · {} tracks · {}", meta.owner, meta.track_count, status), &meta.description, p);
-    let tracks = app.playlist_tracks(p, id);
+    let tracks = app.memo_tracks(&format!("pl:{p:?}:{id}"), true, |app| app.playlist_tracks(p, id));
     ui.horizontal(|ui| {
-        let ok = matches!(&tracks, Some(Ok(t)) if !t.is_empty());
+        let ok = matches!(&tracks, Some(Ok((t, _))) if !t.is_empty());
         let (play, shuf) = play_shuffle(app, ui, ok);
-        if let (true, Some(Ok(t))) = (play || shuf, &tracks) {
+        if let (true, Some(Ok((t, _)))) = (play || shuf, &tracks) {
             play_tracks(app, t, shuf, super::PlayFrom::Other);
         }
         if p != ProviderKind::Local && entry.is_some() && !imported && ui.button("Import").on_hover_text("Cache locally and keep in sync").clicked() {
@@ -517,8 +578,7 @@ pub fn playlist_view(app: &mut AquaApp, ui: &mut Ui, p: ProviderKind, id: &str) 
             }
             app.sync_now(p, false);
         }
-        if let Some(Ok(t)) = &tracks {
-            let t = t.clone();
+        if let Some(Ok((t, _))) = &tracks {
             ui.menu_button("Export…", |ui| {
                 for (label, ext) in [("JSON (full metadata)", "json"), ("CSV (spreadsheet)", "csv"), ("M3U (playlist file)", "m3u")] {
                     if ui.button(label).clicked() {
@@ -528,7 +588,7 @@ pub fn playlist_view(app: &mut AquaApp, ui: &mut Ui, p: ProviderKind, id: &str) 
                 }
             });
             if ui.button(format!("{} Transfer…", icon::TRANSFER())).clicked() {
-                app.transfer.select_source(meta.clone(), t.clone());
+                app.transfer.select_source(meta.clone(), t.to_vec());
                 app.navigate(Page::Transfer);
             }
         }
@@ -546,9 +606,7 @@ pub fn playlist_view(app: &mut AquaApp, ui: &mut Ui, p: ProviderKind, id: &str) 
             ui.spinner();
         }
         Some(Err(e)) => widgets::error(ui, &e),
-        Some(Ok(t)) => {
-            let f = app.view.filter.to_lowercase();
-            let shown: Vec<Track> = if f.is_empty() { t } else { t.into_iter().filter(|x| x.title.to_lowercase().contains(&f) || x.artist_line().to_lowercase().contains(&f) || x.album.to_lowercase().contains(&f)).collect() };
+        Some(Ok((_, shown))) => {
             if let Some(a) = track_list(app, ui, &shown, id) {
                 handle_row_action(app, &shown, a);
             }
@@ -613,7 +671,7 @@ pub fn album_view(app: &mut AquaApp, ui: &mut Ui, a: &Album) {
     back_button(app, ui);
     media_header(app, ui, &a.artwork_url, "Album", &a.name, a.provider, |app, ui| album_artist_links(app, ui, a));
     let key = format!("album:{}", a.id);
-    let tracks: Option<Result<Vec<Track>, String>> = match a.provider {
+    let tracks = app.memo_tracks(&key, false, |app| match a.provider {
         ProviderKind::Local => {
             let all = app.library.lock().unwrap().tracks(ProviderKind::Local, crate::library::LOCAL_ALL_ID).cloned().unwrap_or_default();
             let mut v: Vec<Track> = all.into_iter().filter(|t| t.album_id == a.id).collect();
@@ -636,7 +694,7 @@ pub fn album_view(app: &mut AquaApp, ui: &mut Ui, a: &Album) {
                 None
             }
         }
-    };
+    });
     match tracks {
         None => {
             ui.horizontal(|ui| {
@@ -648,9 +706,10 @@ pub fn album_view(app: &mut AquaApp, ui: &mut Ui, a: &Album) {
             widgets::error(ui, &format!("Couldn't load this album: {e}"));
             if ui.button("Retry").clicked() {
                 app.view.live.remove(&key);
+                app.view.live_gen += 1;
             }
         }
-        Some(Ok(t)) => {
+        Some(Ok((t, _))) => {
             ui.horizontal(|ui| {
                 let (play, shuf) = play_shuffle(app, ui, !t.is_empty());
                 if play || shuf {
@@ -687,6 +746,15 @@ struct ArtistShow<'a> {
 }
 
 fn artist_header(app: &mut AquaApp, ui: &mut Ui, art: &str, name: &str, sub: &str, p: ProviderKind, tracks: &[Track]) {
+    if widgets::chrome(ui).comfy {
+        // same banner as playlists / albums, with the round artist photo
+        comfy_banner(app, ui, art, 188.0, |app, ui| artist_header_inner(app, ui, art, name, sub, p, tracks));
+        return;
+    }
+    artist_header_inner(app, ui, art, name, sub, p, tracks);
+}
+
+fn artist_header_inner(app: &mut AquaApp, ui: &mut Ui, art: &str, name: &str, sub: &str, p: ProviderKind, tracks: &[Track]) {
     ui.horizontal(|ui| {
         let tex = if art.is_empty() { None } else { app.artwork.lock().unwrap().get(art, Kind::Cover) };
         widgets::artwork(ui, tex.as_ref(), 148.0, 74);
@@ -848,9 +916,13 @@ fn local_artist(app: &mut AquaApp, ui: &mut Ui, a: &Artist) {
             .unwrap_or_default();
         let albums: Vec<Album> = s.lib(ProviderKind::Local).albums.iter().filter(|al| al.artists.iter().any(|x| x.to_lowercase() == k)).cloned().collect();
         drop(s);
-        app.view.local_artists.insert(k.clone(), (tracks, albums));
+        if app.view.local_artists.len() >= super::ARTIST_CACHE {
+            app.view.local_artists.clear();
+        }
+        app.view.local_artists.insert(k.clone(), std::sync::Arc::new((tracks, albums)));
     }
-    let (tracks, albums) = app.view.local_artists.get(&k).cloned().unwrap_or_default();
+    let page = app.view.local_artists.get(&k).cloned().unwrap_or_default();
+    let (tracks, albums) = (&page.0, &page.1);
     request_artist_extra(app, &a.name);
     let art = albums.iter().map(|al| al.artwork_url.clone()).find(|u| !u.is_empty()).unwrap_or_default();
     egui::ScrollArea::vertical().id_salt("artist").auto_shrink([false, false]).show(ui, |ui| {

@@ -14,6 +14,7 @@
 
 use crate::model::{RepeatMode, Track};
 use crate::queue::EntryOrigin;
+use std::sync::Arc;
 
 #[derive(Clone, Debug, PartialEq, Default)]
 pub enum SpotifyStatus {
@@ -29,7 +30,9 @@ pub struct PlayerState {
     pub current: Option<Track>,
     pub playing: bool,
     pub duration_ms: u64,
-    pub queue: Vec<Track>,
+    /// Shared: the UI copies the state on every change, and a long queue is the
+    /// bulk of it.
+    pub queue: Arc<Vec<Track>>,
     pub queue_pos: Option<usize>,
     pub shuffle: bool,
     pub repeat: RepeatMode,
@@ -39,7 +42,7 @@ pub struct PlayerState {
     pub error: Option<String>,
     pub spotify: SpotifyStatus,
     /// Parallel to `queue`: why each entry is queued (context / manual / radio).
-    pub queue_origin: Vec<EntryOrigin>,
+    pub queue_origin: Arc<Vec<EntryOrigin>>,
     /// Process id of a separate playback helper (Spotify Soloist), for memory accounting.
     pub helper_pid: Option<u32>,
     /// Radio recommendations still to play.

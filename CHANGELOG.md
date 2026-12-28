@@ -1,5 +1,54 @@
 # Changelog
 
+## Unreleased
+
+### New default look: Comfy
+- **Comfy theme:** recreates the layout of the "Comfy (Legacy)" Spicetify theme by
+  Comfy-Themes natively in egui. No CSS, code or images from the theme are used.
+  - Slate-navy panels with a periwinkle accent (the theme's "Comfy" colour scheme).
+  - A dark player bar with a full-width progress strip along its bottom edge (green
+    over periwinkle). The elapsed and total times sit in its corners; click or drag
+    the strip to seek.
+  - Square, rounded navigation and play buttons.
+  - A blurred-cover banner behind playlist, album and artist headers, with an
+    uppercase kind label and a large title.
+  - Card tiles, a heart column in track lists (red when liked, click to like), a soft
+    periwinkle highlight on the open library item, and slim scrollbars.
+- **Comfy Nord:** the same layout with the theme's Nord colours.
+- **Your theme choice is kept:**
+  - Settings still on the previous default ("Aqua Glass Default") move to Comfy once.
+  - Any other theme you chose stays.
+  - Aqua Glass Default and Aqua Glass Classic are still available under Settings ›
+    Themes.
+- Theme files can use the new layout with `chrome = "Comfy"` and set the optional
+  colours `player`, `card`, `progress` and `heart`.
+
+### Performance
+- **Background mode:**
+  - While the main window is minimized, the interface is no longer built or drawn.
+    Before, it was redrawn twice a second while music played.
+  - 20 s after minimizing or hiding to the tray, the app releases cover-art
+    textures, the background image, the visualizer analyzer and cached pages other
+    than the open one. This happens only when no mini-player or overlay is open.
+  - Playback, the EQ and DSP, Discovery Radio, the queue, media keys and the tray
+    keep running. Released data reloads when it is shown again.
+- **Artwork loading:**
+  - Covers for rows you scrolled past are skipped instead of downloaded.
+  - The rows now on screen load first.
+  - The list prefetch now requests thumbnails, as the rows show, instead of full
+    covers that were never used.
+  - The list of failed images is bounded.
+- **Less copying per frame:**
+  - The queue is shared between the player engine, the interface and Discovery
+    Radio instead of copied on every player change.
+  - Playlist and album pages build their track list once per change instead of
+    copying it on every frame.
+  - The sidebar library list is rebuilt only when the library changes.
+  - Local artist pages are shared instead of copied.
+- **Bounded caches:** live playlist and album track lists (at most 8) and local artist
+  pages (at most 12).
+- `--page` also accepts `playlists`, `albums`, `artists` and `local-files`.
+
 ## 0.13.0 — 2026-12-12 (Discovery Radio, Windows installer, automatic updates)
 
 ### Windows installer

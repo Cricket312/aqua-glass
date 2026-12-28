@@ -60,8 +60,8 @@ mod tests {
     #[test]
     fn roundtrip_keeps_origins() {
         let st = PlayerState {
-            queue: vec![t("a"), t("b"), t("c")],
-            queue_origin: vec![EntryOrigin::Context, EntryOrigin::Manual, EntryOrigin::Radio],
+            queue: vec![t("a"), t("b"), t("c")].into(),
+            queue_origin: vec![EntryOrigin::Context, EntryOrigin::Manual, EntryOrigin::Radio].into(),
             queue_pos: Some(1),
             ..Default::default()
         };

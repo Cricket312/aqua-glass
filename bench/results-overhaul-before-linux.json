@@ -1,0 +1,118 @@
+{
+ "binary": "/tmp/claude-0/s/269036353695/scratchpad/base/aqua-glass-0.13.0",
+ "generated": "2026-12-28 21:47",
+ "settle_s": 12.0,
+ "sample_s": 8.0,
+ "results": [
+  {
+   "name": "idle-home",
+   "page": "home",
+   "private_mb": 38.5,
+   "uss_mb": 75.8,
+   "rss_mb": 121.8,
+   "private_mb_max": 38.5,
+   "cpu_pct": 0.74,
+   "threads": 17
+  },
+  {
+   "name": "playing-home",
+   "page": "home",
+   "private_mb": 43.0,
+   "uss_mb": 81.0,
+   "rss_mb": 127.0,
+   "private_mb_max": 43.0,
+   "cpu_pct": 11.16,
+   "threads": 18
+  },
+  {
+   "name": "playing-nowplaying",
+   "page": "now-playing",
+   "private_mb": 43.6,
+   "uss_mb": 81.7,
+   "rss_mb": 127.6,
+   "private_mb_max": 43.6,
+   "cpu_pct": 10.03,
+   "threads": 19
+  },
+  {
+   "name": "playing-queue-2000",
+   "page": "queue",
+   "private_mb": 44.3,
+   "uss_mb": 82.3,
+   "rss_mb": 128.4,
+   "private_mb_max": 44.3,
+   "cpu_pct": 12.76,
+   "threads": 18
+  },
+  {
+   "name": "playing-library-2000-scrolled",
+   "page": "library",
+   "private_mb": 40.2,
+   "uss_mb": 78.2,
+   "rss_mb": 124.3,
+   "private_mb_max": 40.2,
+   "cpu_pct": 8.06,
+   "threads": 18
+  },
+  {
+   "name": "playing-settings",
+   "page": "settings",
+   "private_mb": 41.0,
+   "uss_mb": 79.0,
+   "rss_mb": 125.0,
+   "private_mb_max": 41.0,
+   "cpu_pct": 8.56,
+   "threads": 18
+  },
+  {
+   "name": "playing-eq-on",
+   "page": "home",
+   "private_mb": 43.0,
+   "uss_mb": 81.0,
+   "rss_mb": 127.0,
+   "private_mb_max": 43.0,
+   "cpu_pct": 12.39,
+   "threads": 18
+  },
+  {
+   "name": "playing-minimized",
+   "page": "home",
+   "private_mb": 42.9,
+   "uss_mb": 80.8,
+   "rss_mb": 126.9,
+   "private_mb_max": 42.9,
+   "cpu_pct": 1.24,
+   "threads": 18
+  },
+  {
+   "name": "idle-minimized",
+   "page": "home",
+   "private_mb": 38.5,
+   "uss_mb": 76.3,
+   "rss_mb": 122.3,
+   "private_mb_max": 38.5,
+   "cpu_pct": 0.87,
+   "threads": 17
+  },
+  {
+   "name": "art-home-scrolled",
+   "page": "home",
+   "private_mb": 51.1,
+   "uss_mb": 89.8,
+   "rss_mb": 135.9,
+   "private_mb_max": 51.1,
+   "cpu_pct": 0.99,
+   "threads": 17
+  },
+  {
+   "name": "art-home-then-minimized",
+   "page": "home",
+   "private_mb": 51.8,
+   "uss_mb": 90.4,
+   "rss_mb": 136.4,
+   "private_mb_max": 51.8,
+   "cpu_pct": 0.99,
+   "threads": 17
+  }
+ ]
+}

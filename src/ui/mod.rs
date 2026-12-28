@@ -106,7 +106,62 @@ pub struct ViewState {
     /// Why looking an artist up by name failed (shown with a Retry button).
     pub artist_lookup_err: HashMap<String, String>,
     /// Local artist pages: (tracks, albums) by lower-case name; cleared on rescan.
-    pub local_artists: HashMap<String, (Vec<Track>, Vec<Album>)>,
+    /// Shared so a frame borrows the page instead of copying every track.
+    pub local_artists: HashMap<String, Arc<(Vec<Track>, Vec<Album>)>>,
+    /// Bumped when `live` changes.
+    pub live_gen: u64,
+    /// The track list on screen (playlist / album), built once per change instead of
+    /// copied from the library on every frame.
+    pub memo: Option<TrackMemo>,
+}
+
+pub struct TrackMemo {
+    key: String,
+    filter: String,
+    gen: (u64, u64),
+    pub all: Arc<Vec<Track>>,
+    pub shown: Arc<Vec<Track>>,
+}
+
+impl AquaApp {
+    /// The tracks of the list `key` (all, and those matching the filter box), rebuilt
+    /// only when the library, a live list or the filter changed.
+    pub fn memo_tracks(&mut self, key: &str, use_filter: bool, load: impl FnOnce(&mut AquaApp) -> Option<Result<Vec<Track>, String>>) -> Option<Result<(Arc<Vec<Track>>, Arc<Vec<Track>>), String>> {
+        let gen = (self.library.lock().unwrap().gen, self.view.live_gen);
+        let f = if use_filter { self.view.filter.to_lowercase() } else { String::new() };
+        if let Some(m) = &self.view.memo {
+            if m.key == key && m.gen == gen && m.filter == f {
+                return Some(Ok((m.all.clone(), m.shown.clone())));
+            }
+        }
+        match load(self)? {
+            Err(e) => Some(Err(e)),
+            Ok(t) => {
+                let all = Arc::new(t);
+                let shown = if f.is_empty() {
+                    all.clone()
+                } else {
+                    Arc::new(all.iter().filter(|x| x.title.to_lowercase().contains(&f) || x.artist_line().to_lowercase().contains(&f) || x.album.to_lowercase().contains(&f)).cloned().collect())
+                };
+                self.view.memo = Some(TrackMemo { key: key.to_string(), filter: f, gen, all: all.clone(), shown: shown.clone() });
+                Some(Ok((all, shown)))
+            }
+        }
+    }
+}
+
+/// Live (non-imported) playlists / albums kept in memory while browsing.
+pub const LIVE_CACHE: usize = 8;
+
+impl ViewState {
+    /// Bounded insert for live track lists: drops the others, keeping the page on screen.
+    fn insert_live(&mut self, key: String, res: Result<Vec<Track>, String>, showing: Option<&str>) {
+        if self.live.len() >= LIVE_CACHE {
+            self.live.retain(|k, _| Some(k.as_str()) == showing);
+        }
+        self.live.insert(key, res);
+        self.live_gen += 1;
+    }
 }
 
 /// Artist pages kept in memory (each is a few dozen albums/tracks of metadata).
@@ -204,6 +259,10 @@ pub struct AquaApp {
     pub vis_shared: viewports::Shared,
     /// Main window hidden to the tray.
     pub main_hidden: bool,
+    /// Since when the main window is minimized or hidden (background mode), and
+    /// whether its reconstructible resources were released already.
+    background_since: Option<Instant>,
+    background_released: bool,
     pub radio: Option<crate::radio::Radio>,
     radio_prefs_last: Option<crate::radio::Prefs>,
     /// Seed waiting for the radio worker to start (radio was just switched on).
@@ -214,6 +273,8 @@ pub struct AquaApp {
     pub lastfm_key: String,
     pub lastfm_input: String,
     pub top_search: String,
+    /// The sidebar's library rows, rebuilt only when the library or filter changes.
+    pub lib_rows: Option<(String, Arc<Vec<shell::LibRow>>)>,
 }
 
 pub enum Confirm {
@@ -343,6 +404,8 @@ impl AquaApp {
             accent_override: None,
             vis_shared: viewports::Shared::default(),
             main_hidden: false,
+            background_since: None,
+            background_released: false,
             radio: None,
             radio_prefs_last: None,
             pending_radio_seed: None,
@@ -351,6 +414,7 @@ impl AquaApp {
             lastfm_key: crate::security::get(crate::security::keys::LASTFM_API_KEY).unwrap_or_default(),
             lastfm_input: String::new(),
             top_search: String::new(),
+            lib_rows: None,
         };
         app.settings.category = features::Category::ALL
             .into_iter()
@@ -408,6 +472,10 @@ impl AquaApp {
                 "transfer" => self.page = Page::Transfer,
                 "settings" => self.page = Page::Settings,
                 "discover" => self.page = Page::Discover,
+                "playlists" => self.page = Page::Playlists,
+                "albums" => self.page = Page::Albums,
+                "artists" => self.page = Page::Artists,
+                "local-files" => self.page = Page::Playlist(ProviderKind::Local, crate::library::LOCAL_ALL_ID.into()),
                 "discovery-settings" => {
                     self.page = Page::Settings;
                     self.settings.category = features::Category::Discovery;
@@ -608,6 +676,16 @@ impl AquaApp {
             };
             self.library.lock().unwrap().evict_except(keep.as_ref().map(|(p, i)| (*p, i.as_str())));
             self.view.live.clear();
+            self.view.live_gen += 1;
+        }
+    }
+
+    /// The `view.live` key of the page on screen, if it shows a live track list.
+    pub(super) fn live_key(&self) -> Option<String> {
+        match &self.page {
+            Page::Playlist(p, id) => Some(format!("{p:?}:{id}")),
+            Page::Album(a) => Some(format!("album:{}", a.id)),
+            _ => None,
         }
     }
 
@@ -1219,12 +1297,14 @@ impl AquaApp {
                 Msg::PlaylistTracks { provider, id, res } => {
                     let key = format!("{provider:?}:{id}");
                     self.view.loading.remove(&key);
-                    self.view.live.insert(key, res);
+                    let showing = self.live_key();
+                    self.view.insert_live(key, res, showing.as_deref());
                 }
                 Msg::AlbumTracks { album, res } => {
                     let key = format!("album:{}", album.id);
                     self.view.loading.remove(&key);
-                    self.view.live.insert(key, res);
+                    let showing = self.live_key();
+                    self.view.insert_live(key, res, showing.as_deref());
                 }
                 Msg::ArtistFound { name, res } => {
                     self.view.loading.remove(&format!("artist-lookup:{name}"));
@@ -1272,6 +1352,7 @@ impl AquaApp {
                         }
                         self.toast(s, err);
                         self.view.live.clear();
+                        self.view.live_gen += 1;
                     }
                     Err(e) => {
                         self.library.lock().unwrap().lib(provider).last_error = e.clone();
@@ -1491,6 +1572,7 @@ impl AquaApp {
                 self.lyrics.cache.retain(|k, _| *k == cur);
                 actions.push("dropped cached lyrics".into());
                 self.view.live.clear();
+                self.view.live_gen += 1;
                 actions.push("released hidden playlist views".into());
             }
             perf::Pressure::Over => {
@@ -1728,6 +1810,7 @@ impl eframe::App for AquaApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
             self.main_hidden = true;
         }
+        self.background_tick(ctx, minimized);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
@@ -1755,6 +1838,21 @@ impl eframe::App for AquaApp {
         }
         if ctx.input(|i| !i.events.is_empty()) {
             self.last_input = now;
+        }
+        if !self.essential_active() && ctx.input(|i| i.viewport().minimized.unwrap_or(false)) {
+            // Background mode: a minimized window still gets frames, but nothing in it
+            // can be seen — skip the whole UI. Only the satellite windows (mini-player,
+            // overlay) are kept alive; playback, EQ, radio, media keys and the tray
+            // don't depend on the UI. Restoring triggers a normal frame.
+            self.vis_wanted = false;
+            self.artwork.lock().unwrap().pump(&ctx);
+            viewports::show(self, &ctx);
+            let tap = self.vis_wanted && self.cfg.active("visualizer");
+            if tap != self.out.s.vis_enabled.load(Ordering::Relaxed) {
+                self.out.set_vis(tap);
+            }
+            self.dialogs(&ctx);
+            return;
         }
         if self.essential_active() {
             // Essential Mode: remember its own size (never the normal window size)

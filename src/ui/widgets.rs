@@ -47,6 +47,24 @@ pub mod icon {
     pub fn RADIO() -> &'static str { pick("📻", "◎", "Radio") }
 }
 
+/// Colours and layout flags of the active window chrome (see `theme::Chrome`),
+/// published by the shell each frame for widgets that have no access to the app.
+#[derive(Clone, Copy, Default)]
+pub struct Chrome {
+    pub comfy: bool,
+    pub card: Option<Color32>,
+    pub heart: Option<Color32>,
+    pub progress: Option<Color32>,
+}
+
+pub fn set_chrome(ctx: &egui::Context, c: Chrome) {
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("aqua-chrome"), c));
+}
+
+pub fn chrome(ui: &Ui) -> Chrome {
+    ui.ctx().data(|d| d.get_temp(egui::Id::new("aqua-chrome"))).unwrap_or_default()
+}
+
 pub fn provider_color(p: ProviderKind) -> Color32 {
     match p {
         ProviderKind::Spotify => Color32::from_rgb(30, 215, 96),
@@ -319,11 +337,16 @@ pub fn media_card(ui: &mut Ui, tex: Option<&egui::TextureHandle>, title: &str, s
     let hovered = resp.hovered() || resp.has_focus();
     let v = ui.visuals().clone();
     let p = ui.painter_at(rect.expand(6.0));
-    if hovered {
+    let ch = chrome(ui);
+    if let (true, Some(card)) = (ch.comfy, ch.card) {
+        // Comfy: every card sits on its own rounded tile, a shade lighter on hover
+        let fill = if hovered { lerp_color(card, v.widgets.inactive.bg_fill, 0.6) } else { card };
+        p.rect_filled(rect.expand(5.0), 8, fill);
+    } else if hovered {
         p.rect_filled(rect.expand(5.0), 10, v.widgets.inactive.bg_fill.gamma_multiply(0.55));
     }
     let art_rect = egui::Rect::from_min_size(rect.min, egui::vec2(w, art_h));
-    let ar = if shape == CardShape::Round { (w / 2.0) as u8 } else { 8 };
+    let ar = if shape == CardShape::Round { (w / 2.0) as u8 } else if ch.comfy { 6 } else { 8 };
     match tex {
         Some(t) => {
             // cover-fit crop

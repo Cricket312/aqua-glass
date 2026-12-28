@@ -367,9 +367,9 @@ impl Worker {
             let mut s = self.state.write().unwrap();
             f(&mut s);
             s.current = self.q.current().cloned();
-            s.queue = self.q.in_order();
+            s.queue = Arc::new(self.q.in_order());
             s.queue_pos = self.q.pos;
-            s.queue_origin = self.q.origins_in_order();
+            s.queue_origin = Arc::new(self.q.origins_in_order());
             s.radio_upcoming = self.q.radio_upcoming();
             let key = s.current.as_ref().map(|t| t.key());
             if key != self.last_current.as_ref().map(|t| t.key()) {

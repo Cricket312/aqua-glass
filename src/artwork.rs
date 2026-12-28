@@ -8,7 +8,8 @@
 
 use eframe::egui::{self, ColorImage, TextureHandle, TextureOptions};
 use std::collections::{HashMap, HashSet};
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{mpsc, Arc};
 use std::time::Instant;
 
 /// Pixel size of `Kind::Thumb` textures (sharp at 64 px on a 2× display).
@@ -35,11 +36,21 @@ struct Req {
     key: Key,
     max_px: u32,
     disk_cache: bool,
+    /// When the UI last asked for this image (ms since the cache started); updated
+    /// while it stays on screen, so the worker can skip rows scrolled away.
+    wanted: Arc<AtomicU64>,
 }
+
+/// A queued request not asked for again within this time is dropped (re-requested
+/// if it comes back on screen). The UI asks every frame it shows an image.
+const STALE_MS: u64 = 1500;
+/// Failed sources remembered (not retried) at most; beyond that the list starts over.
+const FAILED_MAX: usize = 512;
 
 struct Resp {
     key: Key,
-    img: Result<ColorImage, String>,
+    /// None: dropped unloaded because nothing showed it any more.
+    img: Option<Result<ColorImage, String>>,
     dominant: Option<[u8; 3]>,
 }
 
@@ -54,8 +65,9 @@ pub struct Artwork {
     tx: mpsc::Sender<Req>,
     rx: mpsc::Receiver<Resp>,
     entries: HashMap<Key, Entry>,
-    pending: HashSet<Key>,
+    pending: HashMap<Key, Arc<AtomicU64>>,
     failed: HashSet<Key>,
+    epoch: Instant,
     pub budget_bytes: usize,
     pub used_bytes: usize,
     pub max_px: u32,
@@ -66,16 +78,37 @@ impl Artwork {
     pub fn new(ctx: egui::Context, budget_mb: u32, max_px: u32) -> Artwork {
         let (tx, wrx) = mpsc::channel::<Req>();
         let (wtx, rx) = mpsc::channel::<Resp>();
+        let epoch = Instant::now();
         std::thread::Builder::new()
             .name("artwork".into())
             .spawn(move || {
-                while let Ok(r) = wrx.recv() {
-                    let img = load(&r.key, r.max_px, r.disk_cache);
-                    let dominant = img.as_ref().ok().map(dominant_color);
-                    if wtx.send(Resp { key: r.key, img, dominant }).is_err() {
+                // newest first: after a fast scroll the rows now on screen load before
+                // the ones scrolled past, and those are dropped once nothing shows them
+                let mut queue: Vec<Req> = Vec::new();
+                loop {
+                    if queue.is_empty() {
+                        match wrx.recv() {
+                            Ok(r) => queue.push(r),
+                            Err(_) => break,
+                        }
+                    }
+                    queue.extend(wrx.try_iter());
+                    let r = queue.pop().expect("non-empty");
+                    let now = epoch.elapsed().as_millis() as u64;
+                    let resp = if now.saturating_sub(r.wanted.load(Ordering::Relaxed)) > STALE_MS {
+                        Resp { key: r.key, img: None, dominant: None }
+                    } else {
+                        let img = load(&r.key, r.max_px, r.disk_cache);
+                        let dominant = img.as_ref().ok().map(dominant_color);
+                        Resp { key: r.key, img: Some(img), dominant }
+                    };
+                    let loaded = resp.img.is_some();
+                    if wtx.send(resp).is_err() {
                         break;
                     }
-                    ctx.request_repaint();
+                    if loaded {
+                        ctx.request_repaint();
+                    }
                 }
             })
             .expect("artwork thread");
@@ -83,8 +116,9 @@ impl Artwork {
             tx,
             rx,
             entries: HashMap::new(),
-            pending: HashSet::new(),
+            pending: HashMap::new(),
             failed: HashSet::new(),
+            epoch,
             budget_bytes: budget_mb as usize * 1024 * 1024,
             used_bytes: 0,
             max_px,
@@ -97,14 +131,18 @@ impl Artwork {
         while let Ok(r) = self.rx.try_recv() {
             self.pending.remove(&r.key);
             match r.img {
-                Ok(img) => {
+                None => {} // dropped: not on screen any more
+                Some(Ok(img)) => {
                     let bytes = img.pixels.len() * 4;
                     let tex = ctx.load_texture(format!("art:{:?}", r.key), img, TextureOptions::LINEAR);
                     self.used_bytes += bytes;
                     self.entries.insert(r.key, Entry { tex, bytes, last_used: Instant::now(), dominant: r.dominant });
                 }
-                Err(e) => {
+                Some(Err(e)) => {
                     log::debug!("artwork failed: {e}");
+                    if self.failed.len() >= FAILED_MAX {
+                        self.failed.clear();
+                    }
                     self.failed.insert(r.key);
                 }
             }
@@ -121,9 +159,13 @@ impl Artwork {
             e.last_used = Instant::now();
             return Some(e.tex.clone());
         }
-        if !self.pending.contains(&key) && !self.failed.contains(&key) {
-            self.pending.insert(key.clone());
-            let _ = self.tx.send(Req { key, max_px: self.max_px, disk_cache: self.disk_cache });
+        let now = self.epoch.elapsed().as_millis() as u64;
+        if let Some(w) = self.pending.get(&key) {
+            w.store(now, Ordering::Relaxed);
+        } else if !self.failed.contains(&key) {
+            let wanted = Arc::new(AtomicU64::new(now));
+            self.pending.insert(key.clone(), wanted.clone());
+            let _ = self.tx.send(Req { key, max_px: self.max_px, disk_cache: self.disk_cache, wanted });
         }
         None
     }
@@ -132,9 +174,10 @@ impl Artwork {
         self.entries.iter().find(|(k, _)| k.src == src).and_then(|(_, e)| e.dominant)
     }
 
-    /// Request ahead of time without needing the texture yet.
-    pub fn prefetch(&mut self, src: &str) {
-        let _ = self.get(src, Kind::Cover);
+    /// Request ahead of time without needing the texture yet (e.g. the rows just
+    /// below the visible ones). Like `get`, keep calling it while it is wanted.
+    pub fn prefetch(&mut self, src: &str, kind: Kind) {
+        let _ = self.get(src, kind);
     }
 
     pub fn evict_to(&mut self, budget: usize) {
@@ -366,6 +409,39 @@ mod tests {
         a.clear();
         assert_eq!(a.used_bytes, 0);
         assert!(a.is_empty());
+    }
+
+    /// Requests nothing asked for again (rows scrolled away) are dropped unloaded
+    /// and neither cached nor marked failed, so they load once shown again.
+    #[test]
+    fn stale_requests_are_dropped_and_retried_later() {
+        let p = std::env::temp_dir().join(format!("aqua-art-stale-{}.png", std::process::id()));
+        image::RgbaImage::from_pixel(64, 64, image::Rgba([200, 10, 20, 255])).save(&p).unwrap();
+        let src = p.to_string_lossy().to_string();
+        let ctx = egui::Context::default();
+        let mut a = Artwork::new(ctx.clone(), 4, 64);
+        std::thread::sleep(std::time::Duration::from_millis(STALE_MS + 200));
+        // a request last wanted at t=0 (long ago)
+        let key = Key { src: src.clone(), kind: Kind::Thumb };
+        let wanted = Arc::new(AtomicU64::new(0));
+        a.pending.insert(key.clone(), wanted.clone());
+        a.tx.send(Req { key: key.clone(), max_px: 64, disk_cache: false, wanted }).unwrap();
+        let t0 = Instant::now();
+        while a.pending.contains_key(&key) && t0.elapsed().as_secs() < 5 {
+            a.pump(&ctx);
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(!a.pending.contains_key(&key), "answered");
+        assert!(a.is_empty(), "not loaded");
+        assert!(!a.failed.contains(&key), "not marked failed");
+        // shown again: requested afresh and loaded
+        let t0 = Instant::now();
+        while a.get(&src, Kind::Thumb).is_none() && t0.elapsed().as_secs() < 5 {
+            a.pump(&ctx);
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(a.len(), 1);
+        let _ = std::fs::remove_file(p);
     }
 
     #[test]

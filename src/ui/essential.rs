@@ -97,6 +97,62 @@ impl AquaApp {
         ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(sz[0], sz[1])));
     }
 
+    /// Background mode (main window minimized or in the tray): after a short delay,
+    /// release what a hidden window doesn't need — the same reconstructible resources
+    /// as Essential Mode, except the page on screen and search results (small, and
+    /// shown again instantly on restore). Playback, EQ/DSP, radio and the queue are
+    /// untouched. Everything released reloads lazily when it is shown again.
+    pub(super) fn background_tick(&mut self, ctx: &egui::Context, minimized: bool) {
+        const RELEASE_AFTER: Duration = Duration::from_secs(20);
+        if !(minimized || self.main_hidden) || self.essential.is_some() {
+            self.background_since = None;
+            self.background_released = false;
+            return;
+        }
+        let since = *self.background_since.get_or_insert_with(std::time::Instant::now);
+        if self.background_released {
+            return;
+        }
+        let el = since.elapsed();
+        if el < RELEASE_AFTER {
+            ctx.request_repaint_after(RELEASE_AFTER - el);
+            return;
+        }
+        self.background_released = true;
+        // satellites (mini-player / overlay) still show the cover: keep the cache then
+        let satellites = (self.cfg.active("mini_player") && self.mini_open.load(std::sync::atomic::Ordering::Relaxed)) || self.cfg.active("overlay");
+        if !satellites {
+            self.artwork.lock().unwrap().clear();
+            ctx.forget_all_images();
+        }
+        self.bg.release();
+        if !satellites {
+            self.out.set_vis(false);
+        }
+        self.analyzer = None;
+        let showing = self.live_key();
+        self.view.live.retain(|k, _| Some(k) == showing.as_ref());
+        self.view.live_gen += 1;
+        self.view.memo = None;
+        self.view.artist_pages.clear();
+        self.view.artist_extra.clear();
+        self.view.local_artists.clear();
+        let cur = self.lyrics.key.clone();
+        self.lyrics.cache.retain(|k, _| *k == cur);
+        if !self.cfg.active("metadata_cache") {
+            let keep = match &self.page {
+                Page::Playlist(p, id) => Some((*p, id.clone())),
+                _ => None,
+            };
+            self.library.lock().unwrap().evict_except(keep.as_ref().map(|(p, i)| (*p, i.as_str())));
+        }
+        // egui frees GPU textures with the next painted frame, and a hidden window
+        // isn't painted: ask for one (empty, see `ui`) so the memory is really returned
+        ctx.send_viewport_cmd(egui::ViewportCommand::RequestPaintWhileHidden);
+        ctx.request_repaint();
+        log::info!("background: released artwork and page caches");
+    }
+
     /// Release everything the essential view doesn't need. All of it is either
     /// on disk or re-fetched lazily when a page needs it again.
     fn release_for_essential(&mut self, ctx: &egui::Context) {
@@ -109,6 +165,7 @@ impl AquaApp {
         self.analyzer = None;
         // page data of inactive pages (metadata; reloaded on demand)
         self.view.live.clear();
+        self.view.live_gen += 1;
         self.view.artist_pages.clear();
         self.view.artist_extra.clear();
         self.view.local_artists.clear();

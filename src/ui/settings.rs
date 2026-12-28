@@ -1564,6 +1564,7 @@ fn performance(app: &mut AquaApp, ui: &mut Ui) {
             if ui.button("Trim memory now").on_hover_text("Release caches and ask Windows to trim the working set").clicked() {
                 app.artwork.lock().unwrap().clear();
                 app.view.live.clear();
+                app.view.live_gen += 1;
                 app.library.lock().unwrap().evict_except(None);
                 crate::perf::trim_working_set();
             }
@@ -1683,6 +1684,7 @@ fn performance(app: &mut AquaApp, ui: &mut Ui) {
         if ui.button("Trim memory now").on_hover_text("Release caches and ask Windows to trim the working set").clicked() {
             app.artwork.lock().unwrap().clear();
             app.view.live.clear();
+            app.view.live_gen += 1;
             app.library.lock().unwrap().evict_except(None);
             crate::perf::trim_working_set();
         }

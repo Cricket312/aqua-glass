@@ -14,6 +14,20 @@ pub enum ButtonStyle {
     Flat,
 }
 
+/// Window chrome: how the shell is laid out around the pages.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum Chrome {
+    /// The Aqua Glass shell.
+    #[default]
+    Standard,
+    /// Layout after the "Comfy (Legacy)" Spicetify theme by Comfy-Themes: a dark
+    /// player bar with a full-width progress strip along its bottom edge and the
+    /// times in its corners, square-rounded buttons, a blurred-cover banner behind
+    /// playlist / album headers and a square play button. Recreated natively;
+    /// nothing of the original CSS or images is used.
+    Comfy,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum IconStyle {
     #[default]
@@ -58,9 +72,24 @@ pub struct Theme {
     /// Theme files without it keep the classic frame.
     #[serde(default)]
     pub panels: bool,
+    #[serde(default)]
+    pub chrome: Chrome,
+    /// Player bar background (default: the window background).
+    #[serde(default)]
+    pub player: Option<[u8; 3]>,
+    /// Card background (default: `surface`).
+    #[serde(default)]
+    pub card: Option<[u8; 3]>,
+    /// Played part of the progress bar (default: `accent`).
+    #[serde(default)]
+    pub progress: Option<[u8; 3]>,
+    /// Like / heart colour (default: `accent`).
+    #[serde(default)]
+    pub heart: Option<[u8; 3]>,
 }
 
 impl Default for Theme {
+    /// Field defaults for theme files (missing keys); not the default theme choice.
     fn default() -> Self {
         aqua_default()
     }
@@ -95,6 +124,79 @@ fn aqua_default() -> Theme {
         blur_intensity: 1.0,
         button_style: ButtonStyle::Filled,
         icon_style: IconStyle::Solid,
+        chrome: Chrome::Standard,
+        player: None,
+        card: None,
+        progress: None,
+        heart: None,
+    }
+}
+
+/// Name of the default theme (new installs, and installs that never chose one).
+pub const DEFAULT_THEME: &str = "Comfy";
+
+/// The Comfy (Legacy) look: periwinkle accent on slate-navy panels. Palette after
+/// the theme's own "Comfy" colour scheme (Comfy-Themes/Spicetify, legacy branch).
+fn comfy() -> Theme {
+    Theme {
+        name: "Comfy".into(),
+        dark: true,
+        accent: [0x72, 0x89, 0xDA],       // button / play button
+        accent2: [0x5C, 0x6F, 0xB1],      // button-active, page link
+        accent_hover: [0x86, 0x9A, 0xDF], // play-button-active
+        background: [0x16, 0x1A, 0x2B],   // window between the panels
+        sidebar: [0x1E, 0x22, 0x33],
+        panel: [0x23, 0x28, 0x3D],        // main
+        surface: [0x32, 0x36, 0x4A],      // highlight-elevated: inputs, buttons
+        text: [0xFF, 0xFF, 0xFF],
+        text_dim: [0xB9, 0xBB, 0xBE],
+        border: [0x2C, 0x31, 0x47],
+        panels: true,
+        panel_alpha: 0.94,
+        rounding: 8.0,
+        spacing: 8.0,
+        font_size: 14.0,
+        heading_size: 22.0,
+        border_width: 1.0,
+        shadow_intensity: 0.25,
+        hover_strength: 0.5,
+        animation_speed: 1.0,
+        blur_intensity: 1.0,
+        button_style: ButtonStyle::Filled,
+        icon_style: IconStyle::Solid,
+        chrome: Chrome::Comfy,
+        player: Some([0x10, 0x13, 0x20]),
+        card: Some([0x19, 0x1F, 0x2E]),
+        progress: Some([0x1E, 0xD7, 0x60]),
+        heart: Some([0xD2, 0x50, 0x50]),
+    }
+}
+
+/// Comfy layout with the theme's "Nord" colour scheme.
+fn comfy_nord() -> Theme {
+    Theme {
+        name: "Comfy Nord".into(),
+        accent: [0x88, 0xC0, 0xD0],
+        accent2: [0x81, 0xA1, 0xC1],
+        accent_hover: [0x9F, 0xCD, 0xDA],
+        background: [0x22, 0x26, 0x2F],
+        sidebar: [0x26, 0x2B, 0x35],
+        panel: [0x2E, 0x34, 0x40],
+        surface: [0x3B, 0x42, 0x52],
+        text: [0xEC, 0xEF, 0xF4],
+        text_dim: [0xB2, 0xBC, 0xCC],
+        border: [0x3B, 0x42, 0x52],
+        player: Some([0x36, 0x3D, 0x4C]),
+        card: Some([0x36, 0x3D, 0x4C]),
+        progress: Some([0xA3, 0xBE, 0x8C]),
+        heart: Some([0xBF, 0x61, 0x6A]),
+        ..comfy()
+    }
+}
+
+impl Theme {
+    pub fn comfy(&self) -> bool {
+        self.chrome == Chrome::Comfy
     }
 }
 
@@ -117,6 +219,8 @@ fn aqua_classic() -> Theme {
 pub fn builtin_themes() -> Vec<Theme> {
     let base = aqua_default();
     let mut v = vec![
+        comfy(),
+        comfy_nord(),
         base.clone(),
         aqua_classic(),
         Theme {
@@ -203,8 +307,8 @@ pub fn builtin_themes() -> Vec<Theme> {
         Theme { name: "Custom".into(), ..base },
     ];
     // derived colours for palettes that don't define them
-    for t in v.iter_mut().skip(1) {
-        if t.name != "Custom" {
+    for t in v.iter_mut() {
+        if !matches!(t.name.as_str(), "Custom" | "Comfy" | "Comfy Nord" | "Aqua Glass Default") {
             t.sidebar = lerp_rgb(t.background, t.panel, 0.6);
             t.accent_hover = lerp_rgb(t.accent, [255, 255, 255], 0.3);
         }
@@ -301,6 +405,8 @@ pub fn apply(ctx: &egui::Context, theme: &Theme, o: &ApplyOpts) {
         s.spacing.button_padding = egui::vec2(sp * 1.2, sp * 0.6);
         s.spacing.window_margin = egui::Margin::same(sp as i8 + 4);
         s.animation_time = if o.animations { 0.12 / t.animation_speed.clamp(0.2, 5.0) } else { 0.0 };
+        // Comfy: slim floating scrollbars that stay out of the way
+        s.spacing.scroll = if o.custom_theme && t.comfy() { egui::style::ScrollStyle::thin() } else { egui::style::ScrollStyle::default() };
         let fs = if o.custom_theme { t.font_size.clamp(9.0, 28.0) } else { 14.0 };
         let hs = if o.custom_theme { t.heading_size.clamp(12.0, 48.0) } else { 22.0 };
         use egui::{FontFamily, FontId, TextStyle};
@@ -403,7 +509,7 @@ mod tests {
     #[test]
     fn builtins_roundtrip() {
         let names: Vec<_> = builtin_themes().into_iter().map(|t| t.name).collect();
-        for n in ["Aqua Glass Default", "Midnight Aqua", "AMOLED Black", "Minimal Dark", "Minimal Light", "Rose Pine", "Mocha-inspired", "Custom"] {
+        for n in ["Comfy", "Comfy Nord", "Aqua Glass Default", "Midnight Aqua", "AMOLED Black", "Minimal Dark", "Minimal Light", "Rose Pine", "Mocha-inspired", "Custom"] {
             assert!(names.iter().any(|x| x == n), "missing {n}");
         }
         for t in builtin_themes() {

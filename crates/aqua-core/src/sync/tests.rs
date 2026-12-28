@@ -71,8 +71,8 @@ fn queue_state_preserves_order_origins_and_radio_seed() {
 #[test]
 fn queue_state_from_player_matches_engine_view() {
     let st = crate::playback::PlayerState {
-        queue: vec![tr(ProviderKind::Spotify, "a", "A"), tr(ProviderKind::Spotify, "b", "B")],
-        queue_origin: vec![EntryOrigin::Manual, EntryOrigin::Radio],
+        queue: vec![tr(ProviderKind::Spotify, "a", "A"), tr(ProviderKind::Spotify, "b", "B")].into(),
+        queue_origin: vec![EntryOrigin::Manual, EntryOrigin::Radio].into(),
         queue_pos: Some(0),
         shuffle: true,
         ..Default::default()

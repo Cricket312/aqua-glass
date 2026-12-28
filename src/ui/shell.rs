@@ -21,6 +21,11 @@ pub fn shell(app: &mut AquaApp, ui: &mut Ui) {
     // panel layout: rounded panels floating on the window background
     let panels = custom && theme.panels;
     ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("aqua-panels"), panels));
+    let comfy = custom && theme.comfy();
+    widgets::set_chrome(
+        ui.ctx(),
+        widgets::Chrome { comfy, card: theme.card.map(crate::theme::c), heart: theme.heart.map(crate::theme::c), progress: theme.progress.map(crate::theme::c) },
+    );
     let window_bg = crate::theme::c(theme.background);
     let panel_fill = crate::theme::ca(theme.panel, a);
     // (the window background between the panels is the frame's clear colour —
@@ -29,12 +34,20 @@ pub fn shell(app: &mut AquaApp, ui: &mut Ui) {
         PlayerBarLayout::Compact => 64.0,
         _ => app.cfg.appearance.player_bar_height.clamp(70.0, 110.0).max(84.0),
     };
-    let bar_frame = if panels {
+    let bar_h = if comfy { bar_h.max(88.0) + 10.0 } else { bar_h };
+    let bar_frame = if comfy {
+        // dark player strip; the bottom margin holds the full-width progress bar
+        let fill = crate::theme::c(theme.player.unwrap_or(theme.background));
+        egui::Frame::new().fill(if app.bg.active { fill.gamma_multiply(0.9) } else { fill }).inner_margin(egui::Margin { left: 14, right: 14, top: 8, bottom: 18 })
+    } else if panels {
         egui::Frame::new().fill(if app.bg.active { window_bg.gamma_multiply(0.85) } else { window_bg }).inner_margin(egui::Margin::symmetric(14, 8))
     } else {
         egui::Frame::new().fill(sidebar_fill).stroke(egui::Stroke::new(1.0, border)).inner_margin(egui::Margin::symmetric(18, 8))
     };
-    egui::Panel::bottom("player_bar").exact_size(bar_h).show_separator_line(false).frame(bar_frame).show(ui, |ui| player_bar(app, ui));
+    let bar = egui::Panel::bottom("player_bar").exact_size(bar_h).show_separator_line(false).frame(bar_frame).show(ui, |ui| player_bar(app, ui));
+    if comfy {
+        comfy_progress(app, ui, bar.response.rect);
+    }
     let collapsed = app.cfg.general.sidebar_collapsed;
     let side = if panels {
         egui::Panel::left("sidebar")
@@ -84,7 +97,7 @@ pub fn shell(app: &mut AquaApp, ui: &mut Ui) {
         egui::Frame::new().fill(central_fill)
     };
     egui::CentralPanel::default().frame(central).show(ui, |ui| {
-        if panels && app.cfg.active("page_wash") {
+        if panels && !comfy && app.cfg.active("page_wash") {
             // a soft wash of the accent (or the artwork's colour) at the top of the page
             let r = ui.max_rect();
             let top = egui::Rect::from_min_size(r.min, egui::vec2(r.width(), 240.0_f32.min(r.height())));
@@ -229,7 +242,7 @@ fn sidebar(app: &mut AquaApp, ui: &mut Ui, collapsed: bool) {
 }
 
 /// One row of the library list in the panel sidebar.
-struct LibRow {
+pub struct LibRow {
     art: String,
     title: String,
     sub: String,
@@ -238,7 +251,7 @@ struct LibRow {
 }
 
 /// Library filter chips (UI state only).
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum LibKind {
     All,
     Playlists,
@@ -278,6 +291,8 @@ fn nav_flat(app: &mut AquaApp, ui: &mut Ui, ic: &str, label: &str, page: Page, c
 /// visible rows exist and load artwork) — and the RAM card.
 fn sidebar_panels(app: &mut AquaApp, ui: &mut Ui, collapsed: bool, fill: Color32) {
     let v = ui.visuals().clone();
+    let comfy = widgets::chrome(ui).comfy;
+    let accent2 = crate::theme::c(app.current_theme().accent2);
     let pad = if collapsed { 8 } else { 12 };
     egui::Frame::new().fill(fill).corner_radius(10).inner_margin(egui::Margin::symmetric(pad, 10)).show(ui, |ui| {
         ui.set_width(ui.available_width());
@@ -336,8 +351,17 @@ fn sidebar_panels(app: &mut AquaApp, ui: &mut Ui, collapsed: bool, fill: Color32
             ui.data_mut(|d| d.insert_temp(kid, kind));
             ui.add_space(6.0);
         }
-        // rows (cloned metadata only; artwork is requested for visible rows)
-        let mut rows: Vec<LibRow> = Vec::new();
+        // rows: built once per library / filter change (not copied every frame);
+        // artwork is requested for visible rows only
+        let key = {
+            let lib = app.library.lock().unwrap();
+            let n: usize = lib.libs.values().map(|l| l.playlists.len() + l.albums.len() + l.artists.len()).sum();
+            format!("{kind:?}|{:?}|{}|{n}|{}", app.filter, lib.gen, app.provider_enabled(crate::config::ProviderKind::Spotify))
+        };
+        let rows = match &app.lib_rows {
+            Some((k, r)) if *k == key => r.clone(),
+            _ => {
+                let mut rows: Vec<LibRow> = Vec::new();
         if matches!(kind, LibKind::All | LibKind::Playlists) {
             for p in super::pages::all_playlists(app) {
                 let sub = if p.is_liked { format!("Playlist · {} songs", p.track_count) } else { format!("Playlist · {}", if p.owner.is_empty() { p.provider.label().to_string() } else { p.owner.clone() }) };
@@ -357,6 +381,11 @@ fn sidebar_panels(app: &mut AquaApp, ui: &mut Ui, collapsed: bool, fill: Color32
                 }
             }
         }
+                let rows = std::sync::Arc::new(rows);
+                app.lib_rows = Some((key, rows.clone()));
+                rows
+            }
+        };
         let thumbs = app.cfg.active("artwork_in_lists");
         let row_h = if collapsed { 56.0 } else { 58.0 };
         let ram_h = if collapsed { 52.0 } else { 74.0 };
@@ -372,7 +401,14 @@ fn sidebar_panels(app: &mut AquaApp, ui: &mut Ui, collapsed: bool, fill: Color32
                     let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), row_h), egui::Sense::click());
                     let sel = app.page == r.page;
                     if sel || resp.hovered() {
-                        ui.painter().rect_filled(rect, 6, if sel { v.widgets.active.bg_fill.gamma_multiply(0.8) } else { v.widgets.inactive.bg_fill.gamma_multiply(0.8) });
+                        let fill = match (comfy, sel) {
+                            // Comfy: a soft periwinkle tint on the open item
+                            (true, true) => accent2.gamma_multiply(0.30),
+                            (true, false) => v.widgets.inactive.bg_fill.gamma_multiply(0.55),
+                            (false, true) => v.widgets.active.bg_fill.gamma_multiply(0.8),
+                            (false, false) => v.widgets.inactive.bg_fill.gamma_multiply(0.8),
+                        };
+                        ui.painter().rect_filled(rect, if comfy { 8 } else { 6 }, fill);
                     }
                     let art = row_h - 12.0;
                     let ar = egui::Rect::from_min_size(rect.min + egui::vec2(if collapsed { (rect.width() - art) / 2.0 } else { 6.0 }, 6.0), egui::vec2(art, art));
@@ -391,7 +427,7 @@ fn sidebar_panels(app: &mut AquaApp, ui: &mut Ui, collapsed: bool, fill: Color32
                         let tx = ar.right() + 10.0;
                         let maxw = (rect.right() - tx - 6.0).max(20.0);
                         let clip = ui.painter().with_clip_rect(egui::Rect::from_min_max(egui::pos2(tx, rect.top()), egui::pos2(tx + maxw, rect.bottom())));
-                        clip.text(egui::pos2(tx, rect.center().y - 9.0), egui::Align2::LEFT_CENTER, &r.title, egui::FontId::proportional(14.5), if sel { app.accent() } else { v.strong_text_color() });
+                        clip.text(egui::pos2(tx, rect.center().y - 9.0), egui::Align2::LEFT_CENTER, &r.title, egui::FontId::proportional(14.5), if sel && !comfy { app.accent() } else { v.strong_text_color() });
                         clip.text(egui::pos2(tx, rect.center().y + 10.0), egui::Align2::LEFT_CENTER, &r.sub, egui::FontId::proportional(12.5), v.weak_text_color());
                     }
                     let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -519,8 +555,10 @@ fn ram_card(app: &mut AquaApp, ui: &mut Ui, collapsed: bool) {
 // Top bar
 
 fn circle_button(ui: &mut Ui, text: &str, enabled: bool, tip: &str) -> bool {
-    let fill = ui.visuals().faint_bg_color;
-    let b = egui::Button::new(RichText::new(text).size(17.0)).fill(fill).corner_radius(18).min_size(egui::vec2(36.0, 36.0));
+    let comfy = widgets::chrome(ui).comfy;
+    // Comfy: square buttons with rounded corners on the elevated colour
+    let fill = if comfy { ui.visuals().widgets.inactive.bg_fill } else { ui.visuals().faint_bg_color };
+    let b = egui::Button::new(RichText::new(text).size(17.0)).fill(fill).corner_radius(if comfy { 8 } else { 18 }).min_size(egui::vec2(36.0, 36.0));
     ui.add_enabled(enabled, b).on_hover_text(tip).clicked()
 }
 
@@ -651,6 +689,7 @@ fn icon_btn(ui: &mut Ui, text: &str, size: f32, color: Color32, tip: &str) -> bo
 
 fn player_bar(app: &mut AquaApp, ui: &mut Ui) {
     let st = app.state.clone();
+    let chrome = widgets::chrome(ui);
     let pos = app.engine.position_ms();
     let dur = st.duration_ms;
     let accent = app.accent();
@@ -700,7 +739,8 @@ fn player_bar(app: &mut AquaApp, ui: &mut Ui) {
                 });
                 if t.provider != ProviderKind::Local {
                     let liked = app.is_liked(t);
-                    if icon_btn(ui, if liked { "♥" } else { "♡" }, 17.0, if liked { accent } else { v.weak_text_color() }, if liked { "Liked" } else { "Like" }) && !liked {
+                    let heart = chrome.heart.unwrap_or(accent);
+                    if icon_btn(ui, if liked { "♥" } else { "♡" }, 17.0, if liked { heart } else { v.weak_text_color() }, if liked { "Liked" } else { "Like" }) && !liked {
                         let t = t.clone();
                         app.like(&t);
                     }
@@ -713,7 +753,7 @@ fn player_bar(app: &mut AquaApp, ui: &mut Ui) {
         });
         // ---- centre: controls + progress
         ui.allocate_ui_with_layout(egui::vec2(center_w, h), egui::Layout::top_down(egui::Align::Center), |ui| {
-            ui.add_space(((h - 66.0) / 2.0).max(0.0));
+            ui.add_space(((h - if chrome.comfy { 40.0 } else { 66.0 }) / 2.0).max(0.0));
             ui.horizontal(|ui| {
                 let w = 4.0 * (32.0 + ui.spacing().item_spacing.x) + 40.0;
                 ui.add_space(((ui.available_width() - w) / 2.0).max(0.0));
@@ -750,16 +790,19 @@ fn player_bar(app: &mut AquaApp, ui: &mut Ui) {
                     app.mark_dirty();
                 }
             });
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(fmt_ms(pos)).size(11.5).color(v.weak_text_color()));
-                let mut p = pos as f32;
-                ui.spacing_mut().slider_width = (ui.available_width() - 48.0).max(60.0);
-                let r = ui.add_enabled(dur > 0, egui::Slider::new(&mut p, 0.0..=(dur.max(1) as f32)).show_value(false).trailing_fill(true));
-                if r.drag_stopped() || (r.clicked() && !r.dragged()) {
-                    app.engine.send(Cmd::Seek(p as u64));
-                }
-                ui.label(RichText::new(fmt_ms(dur)).size(11.5).color(v.weak_text_color()));
-            });
+            // Comfy: the progress bar runs along the bar's bottom edge (`comfy_progress`)
+            if !chrome.comfy {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(fmt_ms(pos)).size(11.5).color(v.weak_text_color()));
+                    let mut p = pos as f32;
+                    ui.spacing_mut().slider_width = (ui.available_width() - 48.0).max(60.0);
+                    let r = ui.add_enabled(dur > 0, egui::Slider::new(&mut p, 0.0..=(dur.max(1) as f32)).show_value(false).trailing_fill(true));
+                    if r.drag_stopped() || (r.clicked() && !r.dragged()) {
+                        app.engine.send(Cmd::Seek(p as u64));
+                    }
+                    ui.label(RichText::new(fmt_ms(dur)).size(11.5).color(v.weak_text_color()));
+                });
+            }
             if let Some(e) = &st.error {
                 ui.add(egui::Label::new(RichText::new(e).size(10.5).color(Color32::from_rgb(248, 113, 113))).truncate());
             }
@@ -814,6 +857,47 @@ fn player_bar(app: &mut AquaApp, ui: &mut Ui) {
             }
         });
     });
+}
+
+/// Comfy player bar: a full-width progress strip along the bottom edge of the bar
+/// (played part in the progress colour over a translucent accent track), with the
+/// elapsed / total times in the two corners above it. Click or drag to seek.
+fn comfy_progress(app: &mut AquaApp, ui: &mut Ui, bar: egui::Rect) {
+    let chrome = widgets::chrome(ui);
+    let accent = app.accent();
+    let fg = chrome.progress.unwrap_or(accent);
+    let pos = app.engine.position_ms();
+    let dur = app.state.duration_ms;
+    let hit = egui::Rect::from_min_max(egui::pos2(bar.left(), bar.bottom() - 12.0), bar.right_bottom());
+    let resp = ui.interact(hit, egui::Id::new("comfy-seek"), if dur > 0 { egui::Sense::click_and_drag() } else { egui::Sense::hover() });
+    let hot = dur > 0 && (resp.hovered() || resp.dragged());
+    let h = if hot { 8.0 } else { 5.0 };
+    let strip = egui::Rect::from_min_max(egui::pos2(bar.left(), bar.bottom() - h), bar.right_bottom());
+    let at = |x: f32| ((x - strip.left()) / strip.width().max(1.0)).clamp(0.0, 1.0);
+    let mut frac = if dur > 0 { pos as f32 / dur as f32 } else { 0.0 };
+    if resp.dragged() {
+        if let Some(p) = resp.interact_pointer_pos() {
+            frac = at(p.x);
+        }
+    }
+    if resp.drag_stopped() || resp.clicked() {
+        if let Some(p) = resp.interact_pointer_pos() {
+            frac = at(p.x);
+            app.engine.send(Cmd::Seek((frac as f64 * dur as f64) as u64));
+        }
+    }
+    let p = ui.painter();
+    p.rect_filled(strip, 0, accent.gamma_multiply(0.5));
+    let played = egui::Rect::from_min_max(strip.min, egui::pos2(strip.left() + strip.width() * frac.clamp(0.0, 1.0), strip.bottom()));
+    p.rect_filled(played, 0, fg);
+    let v = ui.visuals();
+    let font = egui::FontId::proportional(11.0);
+    let shown = if resp.dragged() { (frac as f64 * dur as f64) as u64 } else { pos };
+    p.text(egui::pos2(bar.left() + 10.0, strip.top() - 3.0), egui::Align2::LEFT_BOTTOM, fmt_ms(shown), font.clone(), v.weak_text_color());
+    p.text(egui::pos2(bar.right() - 10.0, strip.top() - 3.0), egui::Align2::RIGHT_BOTTOM, fmt_ms(dur), font, v.weak_text_color());
+    if dur > 0 {
+        resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+    }
 }
 
 fn device_menu(app: &mut AquaApp, ui: &mut Ui) {

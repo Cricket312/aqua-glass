@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-pub const CONFIG_VERSION: u32 = 2;
+pub const CONFIG_VERSION: u32 = 3;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
@@ -73,7 +73,7 @@ pub struct Appearance {
 impl Default for Appearance {
     fn default() -> Self {
         Self {
-            theme: "Aqua Glass Default".into(),
+            theme: crate::theme::DEFAULT_THEME.into(),
             font_path: default_font_path(),
             player_bar_layout: PlayerBarLayout::Classic,
             player_bar_height: 84.0,
@@ -824,12 +824,31 @@ fn migrate(raw: &mut toml::Value) {
             }
         }
     }
+    if v < 3 {
+        // 0.14 made the Comfy look the default. Settings still on the previous default
+        // theme move to it once; every other choice (and later switching back) stays.
+        if let Some(a) = tbl.get_mut("appearance").and_then(|a| a.as_table_mut()) {
+            if a.get("theme").and_then(|t| t.as_str()) == Some("Aqua Glass Default") {
+                a.insert("theme".into(), toml::Value::String(crate::theme::DEFAULT_THEME.into()));
+            }
+        }
+    }
     tbl.insert("version".into(), toml::Value::Integer(CONFIG_VERSION as i64));
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn previous_default_theme_moves_to_comfy_once() {
+        let c = Config::from_toml_str("version = 2\n[appearance]\ntheme = \"Aqua Glass Default\"\n").unwrap();
+        assert_eq!(c.appearance.theme, "Comfy");
+        let c = Config::from_toml_str("version = 2\n[appearance]\ntheme = \"Rose Pine\"\n").unwrap();
+        assert_eq!(c.appearance.theme, "Rose Pine", "a chosen theme stays");
+        let c = Config::from_toml_str("version = 3\n[appearance]\ntheme = \"Aqua Glass Default\"\n").unwrap();
+        assert_eq!(c.appearance.theme, "Aqua Glass Default", "switching back after the upgrade sticks");
+    }
 
     #[test]
     fn roundtrip() {

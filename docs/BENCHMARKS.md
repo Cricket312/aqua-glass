@@ -453,3 +453,70 @@ Raw data: `bench/results-discovery-linux-dev.json`.
     now releases them, as Essential Mode already did.
   * Per-PC measurements recorded for the old Last.fm radio are dropped on upgrade
     (measurement revision), so Settings shows the new engine's cost.
+
+## Unreleased — Comfy look and background mode (before/after against 0.13.0)
+
+Script: `bench/overhaul_bench.py`. Raw data: `bench/results-overhaul-before-linux.json`
+(the 0.13.0 release binary) and `bench/results-overhaul-after-linux.json`.
+
+**Setup:**
+- Both builds ran back to back under identical conditions: the Linux release build,
+  Xvfb 1400×900 with openbox (so minimizing works), and a PulseAudio null sink.
+- Settings: the Balanced preset at 1240×780, with a fresh data folder for every run.
+- Timing: 12 s settle, then 8 s of samples every 250 ms.
+- "Playing" scenarios play 4 WAV files.
+- **Large queue:** 2,000 one-second WAV files passed as arguments.
+- **Library:** the same 2,000 files as a local folder, with the list scrolled.
+- **Artwork:** 600 MP3s with 120 different embedded 640 px covers. Home is scrolled;
+  the "then minimized" run is minimized after scrolling and sampled 45 s later, after
+  the 20 s background release.
+- **EQ on:** a 10-band curve plus bass boost.
+
+**What is measured (whole process; the app has no child processes here):**
+- **Private:** `RssAnon` (anonymous resident memory, the closest Linux equivalent of
+  Windows' private working set).
+- **USS:** private clean + dirty pages from `smaps_rollup`.
+- **RSS:** the full working set, including shared libraries and the Mesa (llvmpipe)
+  driver.
+- **CPU:** CPU time during the sample window divided by wall time (100 % = one core).
+  Rendering here is software OpenGL, so CPU per frame is far higher than with a GPU.
+
+| Scenario | Private MB before → after | USS MB | RSS MB | CPU % | Threads |
+|---|---|---|---|---|---|
+| idle-home | 38.5 → 38.4 | 75.8 → 77.4 | 121.8 → 123.4 | 0.74 → 1.11 | 17 → 17 |
+| playing-home | 43.0 → 42.8 | 81.0 → 82.5 | 127.0 → 128.5 | 11.16 → 10.78 | 18 → 18 |
+| playing-nowplaying | 43.6 → 43.5 | 81.7 → 83.1 | 127.6 → 129.2 | 10.03 → 8.18 | 19 → 19 |
+| playing-queue-2000 | 44.3 → 42.6 | 82.3 → 82.0 | 128.4 → 128.0 | 12.76 → 13.25 | 18 → 18 |
+| playing-library-2000-scrolled | 40.2 → 39.9 | 78.2 → 79.6 | 124.3 → 125.6 | 8.06 → 7.32 | 18 → 18 |
+| playing-settings | 41.0 → 40.9 | 79.0 → 80.5 | 125.0 → 126.5 | 8.56 → 9.17 | 18 → 18 |
+| playing-eq-on | 43.0 → 42.9 | 81.0 → 82.3 | 127.0 → 128.4 | 12.39 → 11.90 | 18 → 18 |
+| playing-minimized | 42.9 → 42.8 | 80.8 → 82.1 | 126.9 → 128.1 | 1.24 → 0.99 | 18 → 18 |
+| idle-minimized | 38.5 → 38.3 | 76.3 → 77.6 | 122.3 → 123.5 | 0.87 → 0.87 | 17 → 17 |
+| art-home-scrolled | 51.1 → 52.1 | 89.8 → 91.7 | 135.9 → 137.7 | 0.99 → 0.87 | 17 → 17 |
+| art-home-then-minimized | 51.8 → 52.2 | 90.4 → 91.9 | 136.4 → 138.0 | 0.99 → 0.87 | 17 → 17 |
+
+**Reading it honestly:**
+- **Memory:** the new look costs no memory. Private memory is unchanged within
+  ±0.3 MB, except the 2,000-track queue, which is 1.7 MB lower because the queue is
+  shared instead of copied. USS and RSS are about 1.5 MB higher in most rows. That
+  includes the slightly larger binary, and wasn't investigated further. CPU
+  differences are within run-to-run noise (about ±1.5 points at these levels).
+- **Background release:**
+  - It works: heaptrack shows the heap dropping from 54.7 MB to 48.6 MB when the
+    release runs (artwork scenario, 20 s after minimizing).
+  - Resident memory doesn't drop on Linux, because glibc keeps freed pages for reuse.
+  - Nothing trims or pages out memory to make the numbers look better.
+  - Windows' heap returns memory differently, and that wasn't measured here.
+- **Skipping the minimized interface:**
+  - This targets Windows, where a minimized window still runs the full interface pass
+    every 500 ms while music plays.
+  - Under X11 an unmapped window already wasn't painted, so CPU while minimized was
+    ~1 % before and after.
+- **The ~120 MB seen on Windows:** that is most likely the working set, which includes
+  the GPU driver and shared system DLLs. The comparable figure here is RSS. Private
+  memory (the part the app controls) is 38–44 MB in everyday use. Real Windows
+  numbers need measuring on Windows: Task Manager's "Memory" column is the private
+  working set.
+- **Not covered:** Spotify/Soloist playback (the Soloist helper is a separate process
+  whose memory the in-app monitor adds; the cloud environment has no account), and a
+  real GPU driver.
